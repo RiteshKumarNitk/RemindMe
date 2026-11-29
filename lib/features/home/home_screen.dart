@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/localization/generated/app_localizations.dart';
@@ -13,18 +14,20 @@ import '../../data/models/food_instruction.dart';
 import '../../services/auth_service.dart';
 import '../../services/settings_controller.dart';
 import '../../state/app_state.dart';
+import '../history/adherence_report_screen.dart';
+import '../history/doctor_report_screen.dart';
 import '../settings/settings_screen.dart';
 import '../widgets/big_button.dart';
 import '../widgets/permission_banner.dart';
-import 'weekly_calendar_screen.dart';
-import 'voice_mode_screen.dart';
+import '../widgets/status_view.dart';
+import '../widgets/ui.dart';
 import 'vitals_log_screen.dart';
-import '../history/adherence_report_screen.dart';
-import '../history/doctor_report_screen.dart';
+import 'voice_mode_screen.dart';
+import 'weekly_calendar_screen.dart';
 
-/// The dashboard. Answers "which medicine do I need to take now?" at a glance,
-/// styled to the product design mockups (indigo hero card, coral accents,
-/// time-of-day schedule filter and a daily-progress summary).
+/// The dashboard. Answers "which medicine do I need to take now?" at a glance:
+/// a greeting with today's progress, one hero card for the next dose, and
+/// the whole day as a single timeline grouped by time of day.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onAddMedicine});
 
@@ -34,28 +37,29 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-enum _TimeSlot { morning, afternoon, evening }
+enum _Period { morning, afternoon, evening, night }
 
-_TimeSlot _slotFor(DateTime t) {
-  if (t.hour < 12) return _TimeSlot.morning;
-  if (t.hour < 17) return _TimeSlot.afternoon;
-  return _TimeSlot.evening;
+_Period _periodFor(DateTime t) {
+  if (t.hour < 12) return _Period.morning;
+  if (t.hour < 17) return _Period.afternoon;
+  if (t.hour < 20) return _Period.evening;
+  return _Period.night;
+}
+
+/// A pending dose that is due now (or up to 10 minutes from now).
+bool _isDue(DoseEntry e, Duration grace, DateTime now) {
+  if (e.effectiveStatus(grace, now) != DoseStatus.pending) return false;
+  final t = e.dose.snoozedUntil ?? e.dose.scheduledAt;
+  return !t.isAfter(now.add(const Duration(minutes: 10)));
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Time-of-day filter for "Today's Schedule". Defaults to the current period.
-  _TimeSlot _slot = _slotFor(DateTime.now());
-
-  // Status filter behind the "All" dropdown.
-  DoseStatus? _statusFilter;
-
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     final settings = context.watch<SettingsController>();
     final auth = context.watch<AuthService>();
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final now = DateTime.now();
     final locale = settings.settings.locale;
 
@@ -74,65 +78,38 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final stats = appState.todayStats;
     final allDone = stats.taken > 0 && stats.missed == 0 && stats.pending == 0;
+    final permissionAlert =
+        !appState.notificationsEnabled || !appState.exactAlarmsEnabled;
 
-    final scheduled = _filteredDoses(appState.todayDoses, settings, now);
-    final hasPendingInView = scheduled.any(
-      (e) => e.effectiveStatus(settings.graceDuration, now) == DoseStatus.pending,
+    final doses = [...appState.todayDoses]
+      ..sort((a, b) => a.dose.scheduledAt.compareTo(b.dose.scheduledAt));
+    final dueNow = doses
+        .where((e) => _isDue(e, settings.graceDuration, now))
+        .toList();
+
+    void openSettings() => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
     );
 
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          // Clear the floating pill nav bar + FAB at the bottom.
-          MediaQuery.paddingOf(context).bottom + 108,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
         children: [
           _Header(
+            dateLabel: DateFormat('EEEE, d MMMM', locale).format(now),
+            greeting: name.isEmpty ? greeting : '$greeting, $name',
             name: name,
             photoUrl: auth.photoUrl,
-            alert: !appState.notificationsEnabled || !appState.exactAlarmsEnabled,
-            onProfile: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-            ),
+            alert: permissionAlert,
+            onProfile: openSettings,
             onBell: () {
-              if (!appState.notificationsEnabled ||
-                  !appState.exactAlarmsEnabled) {
-                appState.requestAllPermissions();
-                appState.requestExactAlarms();
-              } else {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SettingsScreen(),
-                  ),
-                );
-              }
+              appState.requestAllPermissions();
+              appState.requestExactAlarms();
             },
           ),
-          const SizedBox(height: 20),
-          Text(
-            name.isEmpty ? greeting : '$greeting, $name',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.homeWellnessSubtitle,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          const SizedBox(height: 18),
 
-          if (allDone) ...[
-            const SizedBox(height: 16),
-            _StreakBanner(text: l10n.homeAllDoneToday),
-          ],
-
-          const SizedBox(height: 12),
           PermissionBanner(
             show: !appState.notificationsEnabled,
             title: l10n.setNotifyPermission,
@@ -140,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
             buttonLabel: l10n.permOk,
             onPressed: () => appState.requestAllPermissions(),
           ),
-          if (!appState.notificationsEnabled) const SizedBox(height: 10),
+          if (!appState.notificationsEnabled) const SizedBox(height: 12),
           PermissionBanner(
             show: !appState.exactAlarmsEnabled,
             title: l10n.setExactAlarm,
@@ -149,119 +126,60 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.alarm_add_rounded,
             onPressed: () => appState.requestExactAlarms(),
           ),
+          if (!appState.exactAlarmsEnabled) const SizedBox(height: 12),
 
           if (appState.loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 80),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (appState.medicines.isEmpty)
+            _EmptyToday(l10n: l10n, onAddMedicine: widget.onAddMedicine)
           else ...[
-            const SizedBox(height: 24),
-            _SectionLabel(l10n.homeUpcomingDose),
-            const SizedBox(height: 10),
-            if (appState.nextDose != null)
-              _UpcomingDoseCard(entry: appState.nextDose!)
-            else
-              _AllDoneCard(text: l10n.homeNoMoreToday),
-
-            const SizedBox(height: 24),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: _SectionLabel(l10n.homeScheduleTitle)),
-                _StatusDropdown(
-                  value: _statusFilter,
-                  onChanged: (v) => setState(() => _statusFilter = v),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _SlotChips(
-              selected: _slot,
-              onSelected: (s) => setState(() => _slot = s),
-            ),
-            const SizedBox(height: 14),
-
-            if (appState.todayDoses.isEmpty)
-              _EmptyToday(
-                l10n: l10n,
-                hasMedicines: appState.medicines.isNotEmpty,
-                onAddMedicine: widget.onAddMedicine,
-              )
-            else if (scheduled.isEmpty)
-              _EmptySlot(text: l10n.homeEmptySchedule)
-            else ...[
-              for (final entry in scheduled)
-                _ScheduleTile(
-                  entry: entry,
-                  locale: locale,
-                  grace: settings.graceDuration,
-                  isNext: appState.nextDose?.dose.id == entry.dose.id,
-                  onLog: () => _markTakenWithUndo(context, appState, entry, l10n),
-                ),
-              if (hasPendingInView) ...[
-                const SizedBox(height: 4),
-                BigTextButton(
-                  label: l10n.homeBatchMarkAll,
-                  onPressed: () =>
-                      _batchMarkAll(context, appState, scheduled, l10n),
-                ),
-              ],
+            if (stats.total > 0) _ProgressCard(stats: stats, l10n: l10n),
+            if (allDone) ...[
+              const SizedBox(height: 12),
+              InfoBanner(
+                icon: Icons.verified_rounded,
+                title: l10n.homeAllDoneToday,
+                tone: BannerTone.success,
+              ),
             ],
 
-            const SizedBox(height: 24),
-            _SectionLabel(l10n.homeDailyProgress),
-            const SizedBox(height: 12),
-            _ProgressSummary(stats: stats, l10n: l10n),
+            SectionHeader(l10n.homeUpcomingDose),
+            if (appState.nextDose != null)
+              _NextDoseCard(entry: appState.nextDose!)
+            else
+              _NothingLeftCard(text: l10n.homeNoMoreToday),
 
-            const SizedBox(height: 24),
-            _SectionLabel(l10n.homeQuickActions),
-            const SizedBox(height: 12),
-            _QuickActions(
-              onCalendar: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const WeeklyCalendarScreen(),
-                ),
-              ),
-              onReport: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AdherenceReportScreen(),
-                ),
-              ),
-              onDoctorReport: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const DoctorReportScreen(),
-                ),
-              ),
-              onVoiceMode: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const VoiceModeScreen(),
-                ),
-              ),
-              onVitals: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const VitalsLogScreen(),
-                ),
-              ),
+            SectionHeader(
+              l10n.homeScheduleTitle,
+              trailing: dueNow.length > 1
+                  ? TextButton.icon(
+                      onPressed: () =>
+                          _batchMarkAll(context, appState, dueNow, l10n),
+                      icon: const Icon(Icons.done_all_rounded),
+                      label: Text(l10n.homeBatchMarkAll),
+                    )
+                  : null,
             ),
+            if (doses.isEmpty)
+              _NothingLeftCard(text: l10n.homeEmptySchedule)
+            else
+              _Timeline(
+                doses: doses,
+                locale: locale,
+                grace: settings.graceDuration,
+                nextId: appState.nextDose?.dose.id,
+                onLog: (e) => _markTakenWithUndo(context, appState, e, l10n),
+              ),
+
+            SectionHeader(l10n.homeQuickActions),
+            _QuickActions(l10n: l10n),
           ],
         ],
       ),
     );
-  }
-
-  List<DoseEntry> _filteredDoses(
-    List<DoseEntry> doses,
-    SettingsController settings,
-    DateTime now,
-  ) {
-    return doses.where((e) {
-      if (_slotFor(e.dose.scheduledAt) != _slot) return false;
-      if (_statusFilter != null) {
-        return e.effectiveStatus(settings.graceDuration, now) == _statusFilter;
-      }
-      return true;
-    }).toList()..sort((a, b) => a.dose.scheduledAt.compareTo(b.dose.scheduledAt));
   }
 
   Future<void> _markTakenWithUndo(
@@ -285,19 +203,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Marks every dose that is due right now as taken. Future doses are never
+  /// included, so this can't log a medicine before its time.
   Future<void> _batchMarkAll(
     BuildContext context,
     AppState appState,
-    List<DoseEntry> inView,
+    List<DoseEntry> due,
     AppLocalizations l10n,
   ) async {
-    final grace = appState.settings.graceDuration;
-    final pending = inView
-        .where(
-          (e) => e.effectiveStatus(grace, DateTime.now()) == DoseStatus.pending,
-        )
-        .toList();
-    for (final entry in pending) {
+    for (final entry in due) {
       await appState.markTaken(entry);
     }
     if (context.mounted) {
@@ -314,6 +228,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _Header extends StatelessWidget {
   const _Header({
+    required this.dateLabel,
+    required this.greeting,
     required this.name,
     required this.photoUrl,
     required this.alert,
@@ -321,6 +237,8 @@ class _Header extends StatelessWidget {
     required this.onProfile,
   });
 
+  final String dateLabel;
+  final String greeting;
   final String name;
   final String photoUrl;
   final bool alert;
@@ -330,132 +248,166 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final avatar = CircleAvatar(
-      radius: 22,
-      backgroundColor: theme.colorScheme.primaryContainer,
-      foregroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-      child: name.isNotEmpty
-          ? Text(
-              name.characters.first.toUpperCase(),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            )
-          : Icon(
-              Icons.person_rounded,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
-    );
+    final scheme = theme.colorScheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onProfile,
-          child: avatar,
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: GestureDetector(
-            onTap: onProfile,
-            behavior: HitTestBehavior.opaque,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DoseWise',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                dateLabel.toUpperCase(),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
                 ),
-                Text(
-                  name.isEmpty ? 'DoseWise' : name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 6),
+              Text(greeting, style: theme.textTheme.headlineMedium),
+            ],
           ),
         ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Material(
-              color: theme.colorScheme.surfaceContainerHighest,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onBell,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Icon(
-                    Icons.notifications_none_rounded,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
+        const SizedBox(width: 12),
+        if (alert) ...[
+          Badge(
+            smallSize: 12,
+            backgroundColor: scheme.error,
+            child: IconButton.filledTonal(
+              onPressed: onBell,
+              icon: const Icon(Icons.notifications_active_rounded),
             ),
-            if (alert)
-              Positioned(
-                right: 2,
-                top: 2,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.error,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: theme.colorScheme.surface, width: 2),
-                  ),
-                ),
-              ),
-          ],
+          ),
+          const SizedBox(width: 8),
+        ],
+        Semantics(
+          button: true,
+          label: AppLocalizations.of(context).setTitle,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onProfile,
+            child: CircleAvatar(
+              radius: 26,
+              backgroundColor: scheme.primaryContainer,
+              foregroundImage:
+                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              child: name.isNotEmpty
+                  ? Text(
+                      name.characters.first.toUpperCase(),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  : Icon(
+                      Icons.person_rounded,
+                      color: scheme.onPrimaryContainer,
+                    ),
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-  final String text;
+// ---------------------------------------------------------------------------
+// Today's progress
+// ---------------------------------------------------------------------------
 
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-}
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.stats, required this.l10n});
 
-class _StreakBanner extends StatelessWidget {
-  const _StreakBanner({required this.text});
-  final String text;
+  final AdherenceStats stats;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: theme.successColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final scheme = theme.colorScheme;
+    final done = stats.taken + stats.skipped;
+    final total = stats.total;
+    final fraction = total == 0 ? 0.0 : done / total;
+    final complete = total > 0 && done == total;
+
+    return AppCard(
+      padding: const EdgeInsets.all(18),
       child: Row(
         children: [
-          const Text('🔥', style: TextStyle(fontSize: 22)),
-          const SizedBox(width: 10),
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox.expand(
+                  child: CircularProgressIndicator(
+                    value: fraction.clamp(0.0, 1.0),
+                    strokeWidth: 8,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation(
+                      complete ? theme.successColor : scheme.primary,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${(fraction * 100).round()}%',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 18),
           Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.successColor,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$done / $total ',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      TextSpan(
+                        text: l10n.homeDosesDone,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  children: [
+                    _Count(
+                      color: theme.successColor,
+                      value: stats.taken,
+                      label: l10n.homeTaken,
+                    ),
+                    _Count(
+                      color: theme.pendingColor,
+                      value: stats.pending,
+                      label: l10n.homeRemaining,
+                    ),
+                    if (stats.missed > 0)
+                      _Count(
+                        color: theme.missedColor,
+                        value: stats.missed,
+                        label: l10n.homeMissed,
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -464,8 +416,39 @@ class _StreakBanner extends StatelessWidget {
   }
 }
 
+class _Count extends StatelessWidget {
+  const _Count({required this.color, required this.value, required this.label});
+
+  final Color color;
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$value $label',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
-// Upcoming dose hero card
+// Next dose hero card
 // ---------------------------------------------------------------------------
 
 String _foodLabel(AppLocalizations l10n, FoodInstruction f) => switch (f) {
@@ -481,48 +464,41 @@ String _doseSummary(AppLocalizations l10n, DoseEntry entry) {
     if (_foodLabel(l10n, entry.medicine.foodInstruction).isNotEmpty)
       _foodLabel(l10n, entry.medicine.foodInstruction),
   ];
-  return parts.join(' • ');
+  return parts.join('  ·  ');
 }
 
-class _UpcomingDoseCard extends StatefulWidget {
-  const _UpcomingDoseCard({required this.entry});
+class _NextDoseCard extends StatefulWidget {
+  const _NextDoseCard({required this.entry});
 
   final DoseEntry entry;
 
   @override
-  State<_UpcomingDoseCard> createState() => _UpcomingDoseCardState();
+  State<_NextDoseCard> createState() => _NextDoseCardState();
 }
 
-class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
+class _NextDoseCardState extends State<_NextDoseCard>
     with SingleTickerProviderStateMixin {
-  late AnimationController _pulseController;
-  Timer? _countdownTimer;
+  late final AnimationController _pulse;
+  Timer? _ticker;
   DateTime _now = DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    // Fast, assertive cycle for the "due now" alarm glow (not a gentle breathe).
-    _pulseController = AnimationController(
+    _pulse = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 750),
+      duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    // Relative time ("in 12 min") only needs minute precision.
+    _ticker = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
-    // Auto-speak is now handled by AppState._checkAutoSpeak() which runs
-    // every 30 seconds from any screen. No need to duplicate here.
-  }
-
-  @override
-  void didUpdateWidget(_UpcomingDoseCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
-    _pulseController.dispose();
+    _ticker?.cancel();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -535,171 +511,175 @@ class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
     final theme = Theme.of(context);
     final locale = settings.settings.locale;
 
-    final scheduled = entry.dose.scheduledAt;
     final snoozedUntil = entry.dose.snoozedUntil;
     final isSnoozed = snoozedUntil != null && snoozedUntil.isAfter(_now);
-    final effectiveTime = isSnoozed ? snoozedUntil : scheduled;
-    final isDueNow =
-        !effectiveTime.isAfter(_now.add(const Duration(minutes: 10)));
-    final countdown = _countdown(effectiveTime, _now, l10n);
-    final grad = isDueNow ? theme.doseDueGradient : theme.doseGradient;
-    final food = _foodLabel(l10n, entry.medicine.foodInstruction);
+    final when = isSnoozed ? snoozedUntil : entry.dose.scheduledAt;
+    final isDue = !when.isAfter(_now.add(const Duration(minutes: 10)));
+    final grad = isDue ? theme.doseDueGradient : theme.doseGradient;
+    final summary = _doseSummary(l10n, entry);
 
     return AnimatedBuilder(
-      animation: _pulseController,
-      builder: (context, _) {
-        // 0 → 1 → 0. Only "on" when the dose is due, so the resting card is still.
-        final t = isDueNow ? _pulseController.value : 0.0;
-        return Container(
+      animation: _pulse,
+      builder: (context, child) {
+        final t = isDue ? Curves.easeInOut.transform(_pulse.value) : 0.0;
+        return DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: grad,
-            ),
             borderRadius: BorderRadius.circular(28),
-            // Bright ring that flashes like an alarm indicator — no zoom.
-            border: isDueNow
-                ? Border.all(
-                    color: Colors.white.withValues(alpha: 0.25 + 0.55 * t),
-                    width: 2,
-                  )
-                : null,
             boxShadow: [
               BoxShadow(
-                color: grad.first.withValues(alpha: 0.26 + 0.40 * t),
-                blurRadius: 22 + 30 * t,
-                spreadRadius: isDueNow ? (1 + 7 * t) : 0,
+                color: grad.first.withValues(alpha: 0.28 + 0.25 * t),
+                blurRadius: 24 + 16 * t,
+                spreadRadius: isDue ? 2 * t : 0,
                 offset: const Offset(0, 10),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: Colors.white
-                      .withValues(alpha: isDueNow ? (0.14 + 0.24 * t) : 0.18),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isDueNow
-                      ? Icons.notifications_active_rounded
-                      : Icons.medication_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  entry.medicine.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: l10n.speakReminder,
-                onPressed: () => _speak(context, entry, l10n, settings),
-                icon: const Icon(Icons.volume_up_rounded, color: Colors.white),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // What & when — every detail the notification also carries.
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _GlassChip(
-                icon: Icons.schedule_rounded,
-                label: AppDateUtils.timeLabel(effectiveTime, locale),
-              ),
-              if (entry.medicine.doseLabel.isNotEmpty)
-                _GlassChip(
-                  icon: Icons.medication_liquid_rounded,
-                  label: entry.medicine.doseLabel,
-                ),
-              if (food.isNotEmpty)
-                _GlassChip(icon: Icons.restaurant_rounded, label: food),
-              if (isSnoozed)
-                _GlassChip(
-                  icon: Icons.snooze_rounded,
-                  label: l10n.homeSnoozedUntil(
-                    AppDateUtils.timeLabel(snoozedUntil, locale),
-                  ),
-                  strong: true,
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(
-                countdown.overdue
-                    ? Icons.error_outline_rounded
-                    : Icons.timelapse_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                countdown.text,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: countdown.mono
-                      ? const [FontFeature.tabularFigures()]
-                      : null,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: _MarkTakenButton(
-              label: l10n.homeMarkAsTaken,
-              foreground: grad.first,
-              onPressed: () => _takeWithUndo(context, appState, entry, l10n),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _GhostButton(
-                  icon: Icons.snooze_rounded,
-                  label: l10n.notifActionSnooze(settings.snoozeMinutes),
-                  onPressed: () => _snooze(context, appState, entry, l10n),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _GhostButton(
-                  icon: Icons.close_rounded,
-                  label: l10n.homeSkip,
-                  onPressed: () => _confirmSkip(context, appState, entry, l10n),
-                ),
-              ),
-            ],
-          ),
-        ],
-          ),
+          child: child,
         );
       },
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: grad,
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 18, 14, 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _OnDarkPill(
+                  icon: isDue
+                      ? Icons.notifications_active_rounded
+                      : Icons.schedule_rounded,
+                  label: _relative(when, _now, l10n),
+                  strong: isDue,
+                ),
+                if (isSnoozed) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: _OnDarkPill(
+                      icon: Icons.snooze_rounded,
+                      label: l10n.homeSnoozedUntil(
+                        AppDateUtils.timeLabel(snoozedUntil, locale),
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton(
+                  tooltip: l10n.speakReminder,
+                  onPressed: () => _speak(context, entry, l10n, settings),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.16),
+                  ),
+                  icon: const Icon(
+                    Icons.volume_up_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppDateUtils.timeLabel(when, locale),
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    entry.medicine.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (summary.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      summary,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          _takeWithUndo(context, appState, entry, l10n),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: grad.first,
+                        minimumSize: const Size.fromHeight(60),
+                        textStyle: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      icon: const Icon(Icons.check_circle_rounded, size: 26),
+                      label: Text(l10n.homeMarkAsTaken),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _GhostButton(
+                          icon: Icons.snooze_rounded,
+                          label: l10n.notifActionSnooze(settings.snoozeMinutes),
+                          onPressed: () =>
+                              _snooze(context, appState, entry, l10n),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _GhostButton(
+                          icon: Icons.close_rounded,
+                          label: l10n.homeSkip,
+                          onPressed: () =>
+                              _confirmSkip(context, appState, entry, l10n),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  /// "in 40 min", "in 2h", "Due now!", "5 min late"…
+  String _relative(DateTime when, DateTime now, AppLocalizations l10n) {
+    final diff = when.difference(now);
+    if (diff.inMinutes > 10) {
+      if (diff.inHours >= 24) return l10n.homeInDays(diff.inDays);
+      if (diff.inMinutes >= 60) return l10n.homeInHours(diff.inHours);
+      return l10n.homeInMin(diff.inMinutes);
+    }
+    final late = now.difference(when);
+    if (late.inMinutes < 1) return l10n.homeDueNow;
+    if (late.inMinutes < 60) return l10n.homeOverdueMin(late.inMinutes);
+    return l10n.homeOverdueHours(late.inHours);
   }
 
   Future<void> _takeWithUndo(
@@ -755,8 +735,14 @@ class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        icon: Icon(
+          Icons.do_not_disturb_on_rounded,
+          size: 36,
+          color: Theme.of(dialogContext).colorScheme.error,
+        ),
         title: Text(l10n.homeSkipConfirmTitle),
         content: Text(l10n.homeSkipConfirmBody(entry.medicine.name)),
+        actionsAlignment: MainAxisAlignment.end,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -764,6 +750,10 @@ class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
             child: Text(l10n.homeSkip),
           ),
         ],
@@ -787,38 +777,6 @@ class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
     }
   }
 
-  /// Live countdown for the dose. Within 24h it ticks every second as
-  /// `H:MM:SS` (or `-H:MM:SS` once overdue); further out it falls back to a
-  /// coarse "in N days" label.
-  ({String text, bool mono, bool overdue}) _countdown(
-    DateTime scheduled,
-    DateTime now,
-    AppLocalizations l10n,
-  ) {
-    final diff = scheduled.difference(now);
-    if (diff.inHours >= 24) {
-      return (text: l10n.homeInDays(diff.inDays), mono: false, overdue: false);
-    }
-    if (diff.inDays <= -1) {
-      return (
-        text: l10n.homeOverdueHours(now.difference(scheduled).inHours),
-        mono: false,
-        overdue: true,
-      );
-    }
-    // Dose is due now or slightly overdue — show a clear "Due now!" instead
-    // of a confusing negative countdown.
-    if (diff.isNegative || diff.inMinutes <= 10) {
-      return (text: l10n.homeDueNow, mono: false, overdue: diff.isNegative);
-    }
-    final d = diff;
-    String two(int n) => n.toString().padLeft(2, '0');
-    final core = d.inHours > 0
-        ? '${d.inHours}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}'
-        : '${d.inMinutes % 60}:${two(d.inSeconds % 60)}';
-    return (text: core, mono: true, overdue: false);
-  }
-
   void _speak(
     BuildContext context,
     DoseEntry entry,
@@ -834,39 +792,39 @@ class _UpcomingDoseCardState extends State<_UpcomingDoseCard>
   }
 }
 
-class _GlassChip extends StatelessWidget {
-  const _GlassChip({
-    this.icon,
+class _OnDarkPill extends StatelessWidget {
+  const _OnDarkPill({
+    required this.icon,
     required this.label,
     this.strong = false,
   });
 
-  final IconData? icon;
+  final IconData icon;
   final String label;
-
-  /// Higher-contrast fill (used for the snoozed indicator).
   final bool strong;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.fromLTRB(icon == null ? 12 : 10, 6, 12, 6),
+      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: strong ? 0.30 : 0.18),
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.white.withValues(alpha: strong ? 0.28 : 0.16),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 16, color: Colors.white),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+          Icon(icon, size: 18, color: Colors.white),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],
@@ -875,8 +833,8 @@ class _GlassChip extends StatelessWidget {
   }
 }
 
-/// Translucent white button used for the secondary actions (Snooze / Skip)
-/// on the coloured "Upcoming Dose" card.
+/// Translucent button for the secondary actions (Snooze / Skip) on the
+/// coloured hero card.
 class _GhostButton extends StatelessWidget {
   const _GhostButton({
     required this.icon,
@@ -892,14 +850,15 @@ class _GhostButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: 18, color: Colors.white),
+      icon: Icon(icon, size: 22, color: Colors.white),
       label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       style: TextButton.styleFrom(
         foregroundColor: Colors.white,
         backgroundColor: Colors.white.withValues(alpha: 0.16),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        minimumSize: const Size.fromHeight(52),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 16,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -907,56 +866,31 @@ class _GhostButton extends StatelessWidget {
   }
 }
 
-class _MarkTakenButton extends StatelessWidget {
-  const _MarkTakenButton({
-    required this.label,
-    required this.foreground,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Color foreground;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: foreground,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      child: Text(label),
-    );
-  }
-}
-
-class _AllDoneCard extends StatelessWidget {
-  const _AllDoneCard({required this.text});
+class _NothingLeftCard extends StatelessWidget {
+  const _NothingLeftCard({required this.text});
   final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(20),
       child: Row(
         children: [
-          Icon(Icons.celebration_rounded, size: 40, color: theme.successColor),
+          IconTile(
+            icon: Icons.task_alt_rounded,
+            color: theme.successColor,
+            background: theme.successContainer,
+            size: 52,
+          ),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(text, style: theme.textTheme.titleMedium),
+            child: Text(
+              text,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -965,139 +899,91 @@ class _AllDoneCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Schedule filter controls
+// Today's timeline
 // ---------------------------------------------------------------------------
 
-class _StatusDropdown extends StatelessWidget {
-  const _StatusDropdown({required this.value, required this.onChanged});
+class _Timeline extends StatelessWidget {
+  const _Timeline({
+    required this.doses,
+    required this.locale,
+    required this.grace,
+    required this.nextId,
+    required this.onLog,
+  });
 
-  final DoseStatus? value;
-  final ValueChanged<DoseStatus?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final label = switch (value) {
-      DoseStatus.taken => l10n.statusTaken,
-      DoseStatus.pending => l10n.statusPending,
-      DoseStatus.missed => l10n.statusMissed,
-      DoseStatus.skipped => l10n.statusSkipped,
-      null => l10n.histAll,
-    };
-    return PopupMenuButton<DoseStatus?>(
-      initialValue: value,
-      onSelected: onChanged,
-      position: PopupMenuPosition.under,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      itemBuilder: (context) => [
-        PopupMenuItem(value: null, child: Text(l10n.histAll)),
-        PopupMenuItem(
-          value: DoseStatus.pending,
-          child: Text(l10n.statusPending),
-        ),
-        PopupMenuItem(value: DoseStatus.taken, child: Text(l10n.statusTaken)),
-        PopupMenuItem(value: DoseStatus.missed, child: Text(l10n.statusMissed)),
-      ],
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SlotChips extends StatelessWidget {
-  const _SlotChips({required this.selected, required this.onSelected});
-
-  final _TimeSlot selected;
-  final ValueChanged<_TimeSlot> onSelected;
+  final List<DoseEntry> doses;
+  final String locale;
+  final Duration grace;
+  final int? nextId;
+  final ValueChanged<DoseEntry> onLog;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final labels = {
-      _TimeSlot.morning: l10n.medTimeSlotMorning,
-      _TimeSlot.afternoon: l10n.medTimeSlotAfternoon,
-      _TimeSlot.evening: l10n.medTimeSlotEvening,
+      _Period.morning: (l10n.medTimeSlotMorning, Icons.wb_twilight_rounded),
+      _Period.afternoon: (l10n.medTimeSlotAfternoon, Icons.wb_sunny_rounded),
+      _Period.evening: (l10n.medTimeSlotEvening, Icons.wb_cloudy_rounded),
+      _Period.night: (l10n.medTimeSlotNight, Icons.bedtime_rounded),
     };
-    return Row(
-      children: [
-        for (final slot in _TimeSlot.values) ...[
-          _SlotChip(
-            label: labels[slot]!,
-            selected: slot == selected,
-            onTap: () => onSelected(slot),
+    final children = <Widget>[];
+    for (final period in _Period.values) {
+      final inPeriod = doses
+          .where((e) => _periodFor(e.dose.scheduledAt) == period)
+          .toList();
+      if (inPeriod.isEmpty) continue;
+      final (label, icon) = labels[period]!;
+      children.add(_PeriodLabel(label: label, icon: icon));
+      for (final e in inPeriod) {
+        children.add(
+          _ScheduleRow(
+            entry: e,
+            locale: locale,
+            grace: grace,
+            isNext: e.dose.id == nextId,
+            onLog: () => onLog(e),
           ),
-          if (slot != _TimeSlot.values.last) const SizedBox(width: 10),
-        ],
-      ],
+        );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     );
   }
 }
 
-class _SlotChip extends StatelessWidget {
-  const _SlotChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+class _PeriodLabel extends StatelessWidget {
+  const _PeriodLabel({required this.label, required this.icon});
 
   final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Expanded(
-      child: Material(
-        color: selected
-            ? theme.accentColor
-            : theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : theme.colorScheme.onSurface,
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Text(
+            label.toUpperCase(),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.0,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Schedule list tile
-// ---------------------------------------------------------------------------
-
-class _ScheduleTile extends StatelessWidget {
-  const _ScheduleTile({
+class _ScheduleRow extends StatelessWidget {
+  const _ScheduleRow({
     required this.entry,
     required this.locale,
     required this.grace,
@@ -1115,172 +1001,111 @@ class _ScheduleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final status = entry.effectiveStatus(grace, DateTime.now());
     final done = status == DoseStatus.taken || status == DoseStatus.skipped;
     final summary = _doseSummary(l10n, entry);
+    final t = entry.dose.scheduledAt;
 
-    final (Color tint, IconData icon) = switch (status) {
-      DoseStatus.taken => (theme.successColor, Icons.check_rounded),
-      DoseStatus.skipped => (theme.colorScheme.outline, Icons.remove_rounded),
-      DoseStatus.missed => (theme.missedColor, Icons.priority_high_rounded),
-      DoseStatus.pending => (theme.colorScheme.primary, Icons.medication_rounded),
+    final statusLabel = switch (status) {
+      DoseStatus.taken => l10n.statusTaken,
+      DoseStatus.skipped => l10n.statusSkipped,
+      DoseStatus.missed => l10n.statusMissed,
+      DoseStatus.pending => l10n.statusPending,
     };
-    final accent = isNext && !done;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: status == DoseStatus.missed
-              ? theme.missedColor.withValues(alpha: 0.4)
-              : theme.colorScheme.outlineVariant,
-        ),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 4,
-              decoration: BoxDecoration(
-                color: accent ? theme.accentColor : Colors.transparent,
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(20),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: tint.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, size: 22, color: tint),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (summary.isNotEmpty)
-                            Text(
-                              summary,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          Text(
-                            entry.medicine.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              decoration: done
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              color: done
-                                  ? theme.colorScheme.onSurfaceVariant
-                                  : theme.colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.schedule_rounded,
-                                size: 14,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                AppDateUtils.timeLabel(
-                                  entry.dose.scheduledAt,
-                                  locale,
-                                ),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (done)
-                      Icon(
-                        status == DoseStatus.taken
-                            ? Icons.check_circle_rounded
-                            : Icons.do_not_disturb_on_rounded,
-                        color: tint,
-                      )
-                    else
-                      TextButton(
-                        onPressed: onLog,
-                        style: TextButton.styleFrom(
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHighest,
-                          foregroundColor: theme.colorScheme.onSurface,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        child: Text(l10n.homeLogNow),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+    final border = switch (status) {
+      DoseStatus.missed => scheme.error.withValues(alpha: 0.45),
+      DoseStatus.pending when isNext => scheme.primary,
+      _ => scheme.outlineVariant,
+    };
 
-class _EmptySlot extends StatelessWidget {
-  const _EmptySlot({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      borderColor: border,
+      color: done ? scheme.surfaceContainerLow : scheme.surface,
+      child: Row(
         children: [
-          Icon(
-            Icons.event_available_rounded,
-            color: theme.colorScheme.primary,
-            size: 32,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          SizedBox(
+            width: 62,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  DateFormat('h:mm', locale).format(t),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  DateFormat('a', locale).format(t),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
+          Container(
+            width: 1,
+            height: 44,
+            margin: const EdgeInsets.only(right: 14),
+            color: scheme.outlineVariant,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.medicine.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+                  ),
+                ),
+                if (summary.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    summary,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (status == DoseStatus.missed) ...[
+                  const SizedBox(height: 6),
+                  StatusChip(status: status, label: statusLabel),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (done)
+            StatusChip(status: status, label: statusLabel)
+          else
+            FilledButton.tonal(
+              onPressed: onLog,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                backgroundColor: isNext || status == DoseStatus.missed
+                    ? scheme.primary
+                    : scheme.primaryContainer,
+                foregroundColor: isNext || status == DoseStatus.missed
+                    ? scheme.onPrimary
+                    : scheme.onPrimaryContainer,
+                textStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: Text(l10n.homeLogNow),
+            ),
         ],
       ),
     );
@@ -1288,53 +1113,55 @@ class _EmptySlot extends StatelessWidget {
 }
 
 class _EmptyToday extends StatelessWidget {
-  const _EmptyToday({
-    required this.l10n,
-    required this.hasMedicines,
-    required this.onAddMedicine,
-  });
+  const _EmptyToday({required this.l10n, required this.onAddMedicine});
 
   final AppLocalizations l10n;
-  final bool hasMedicines;
   final VoidCallback onAddMedicine;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
+    final scheme = theme.colorScheme;
+    return AppCard(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
       child: Column(
         children: [
           Container(
-            width: 96,
-            height: 96,
+            width: 112,
+            height: 112,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: theme.colorScheme.primaryContainer,
+              color: scheme.primaryContainer,
             ),
             child: Icon(
-              hasMedicines
-                  ? Icons.event_available_rounded
-                  : Icons.medication_rounded,
-              size: 46,
-              color: theme.colorScheme.primary,
+              Icons.medication_rounded,
+              size: 56,
+              color: scheme.onPrimaryContainer,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           Text(
-            hasMedicines ? l10n.homeEmptySchedule : l10n.homeNoMedicines,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+            l10n.homeNoMedicines,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 18),
-          if (!hasMedicines)
-            BigButton(
-              label: l10n.medAdd,
-              icon: Icons.add_rounded,
-              onPressed: onAddMedicine,
+          const SizedBox(height: 8),
+          Text(
+            l10n.obBody,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          BigButton(
+            label: l10n.homeAddFirst,
+            icon: Icons.add_rounded,
+            onPressed: onAddMedicine,
+          ),
         ],
       ),
     );
@@ -1342,262 +1169,54 @@ class _EmptyToday extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Daily progress summary
+// Tools
 // ---------------------------------------------------------------------------
 
-class _ProgressSummary extends StatelessWidget {
-  const _ProgressSummary({required this.stats, required this.l10n});
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({required this.l10n});
 
-  final AdherenceStats stats;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pct = stats.adherencePercent;
-    final ringColor = pct >= 80 ? theme.successColor : theme.accentColor;
+    void go(Widget screen) => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-    Widget card({required Widget child}) => Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: child,
-    );
-
-    return IntrinsicHeight(
-      child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return GroupCard(
       children: [
-        Expanded(
-          child: card(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _CountRow(
-                  value: stats.taken,
-                  label: l10n.homeTaken,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: 12),
-                _CountRow(
-                  value: stats.pending,
-                  label: l10n.homeRemaining,
-                  color: theme.colorScheme.onSurface,
-                ),
-                if (stats.missed > 0) ...[
-                  const SizedBox(height: 12),
-                  _CountRow(
-                    value: stats.missed,
-                    label: l10n.homeMissed,
-                    color: theme.missedColor,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: card(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 92,
-                  height: 92,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox.expand(
-                        child: CircularProgressIndicator(
-                          value: (pct / 100).clamp(0.0, 1.0),
-                          strokeWidth: 9,
-                          strokeCap: StrokeCap.round,
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHighest,
-                          valueColor: AlwaysStoppedAnimation(ringColor),
-                        ),
-                      ),
-                      Text(
-                        '$pct%',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.histAdherence,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-      ),
-    );
-  }
-}
-
-class _CountRow extends StatelessWidget {
-  const _CountRow({
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  final int value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Text(
-          '$value',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Quick Actions grid
-// ---------------------------------------------------------------------------
-
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({
-    required this.onCalendar,
-    required this.onReport,
-    required this.onDoctorReport,
-    required this.onVoiceMode,
-    required this.onVitals,
-  });
-
-  final VoidCallback onCalendar;
-  final VoidCallback onReport;
-  final VoidCallback onDoctorReport;
-  final VoidCallback onVoiceMode;
-  final VoidCallback onVitals;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context);
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.6,
-      children: [
-        _QuickActionCard(
+        SettingsRow(
           icon: Icons.calendar_month_rounded,
-          label: l10n.qaWeeklyCalendar,
-          color: theme.colorScheme.primary,
-          onTap: onCalendar,
+          iconColor: theme.colorScheme.primary,
+          title: l10n.qaWeeklyCalendar,
+          onTap: () => go(const WeeklyCalendarScreen()),
         ),
-        _QuickActionCard(
-          icon: Icons.bar_chart_rounded,
-          label: l10n.qaAdherenceReport,
-          color: theme.successColor,
-          onTap: onReport,
+        SettingsRow(
+          icon: Icons.insights_rounded,
+          iconColor: theme.successColor,
+          title: l10n.qaAdherenceReport,
+          onTap: () => go(const AdherenceReportScreen()),
         ),
-        _QuickActionCard(
-          icon: Icons.local_hospital_rounded,
-          label: l10n.qaDoctorReport,
-          color: theme.colorScheme.tertiary,
-          onTap: onDoctorReport,
+        SettingsRow(
+          icon: Icons.medical_information_rounded,
+          iconColor: theme.colorScheme.tertiary,
+          title: l10n.qaDoctorReport,
+          onTap: () => go(const DoctorReportScreen()),
         ),
-        _QuickActionCard(
-          icon: Icons.mic_rounded,
-          label: l10n.qaVoiceMode,
-          color: theme.accentColor,
-          onTap: onVoiceMode,
+        SettingsRow(
+          icon: Icons.record_voice_over_rounded,
+          iconColor: theme.accentColor,
+          title: l10n.qaVoiceMode,
+          onTap: () => go(const VoiceModeScreen()),
         ),
-        _QuickActionCard(
-          icon: Icons.favorite_rounded,
-          label: l10n.qaVitalsLog,
-          color: theme.missedColor,
-          onTap: onVitals,
+        SettingsRow(
+          icon: Icons.monitor_heart_rounded,
+          iconColor: theme.missedColor,
+          title: l10n.qaVitalsLog,
+          onTap: () => go(const VitalsLogScreen()),
         ),
       ],
-    );
-  }
-}
-
-class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: color.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: color.withValues(alpha: 0.2),
-            ),
-          ),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 28, color: color),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

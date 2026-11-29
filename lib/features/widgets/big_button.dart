@@ -7,7 +7,7 @@ class BigButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.height = 56,
+    this.height = 60,
     this.outlined = false,
   });
 
@@ -22,12 +22,13 @@ class BigButton extends StatelessWidget {
     final style = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size.fromHeight(height)),
       shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       textStyle: WidgetStatePropertyAll(
-        Theme.of(context).textTheme.titleLarge?.copyWith(
+        Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontSize: 18,
           fontWeight: FontWeight.w800,
-          letterSpacing: 0.5,
+          letterSpacing: 0.2,
         ),
       ),
     );
@@ -62,7 +63,9 @@ class BigTextButton extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         minimumSize: const Size.fromHeight(56),
-        textStyle: Theme.of(context).textTheme.titleMedium,
+        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
       ),
       onPressed: onPressed,
       child: Text(label),
