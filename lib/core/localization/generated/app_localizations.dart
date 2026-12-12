@@ -902,6 +902,30 @@ abstract class AppLocalizations {
   /// **'Adherence needs improvement'**
   String get histTrendNeedsWork;
 
+  /// No description provided for @setRemindersGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get setRemindersGroup;
+
+  /// No description provided for @setTimingGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Timing'**
+  String get setTimingGroup;
+
+  /// No description provided for @setBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup & Restore'**
+  String get setBackupTitle;
+
+  /// No description provided for @setBackupDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Save or restore your data'**
+  String get setBackupDesc;
+
   /// No description provided for @setData.
   ///
   /// In en, this message translates to:

@@ -83,189 +83,231 @@ class _VoiceModeScreenState extends State<VoiceModeScreen>
     final next = appState.nextDose;
     final stats = appState.todayStats;
 
+    const bg = Color(0xFF0B1A1F);
+    const teal = Color(0xFF74D3C9);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A),
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white, size: 28),
+        leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+        title: Text(
+          l10n.qaVoiceMode,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
       body: SafeArea(
-        child: Column(
-          children: [
-            const Spacer(flex: 1),
-
-            // Status indicator
-            ScaleTransition(
-              scale: CurvedAnimation(
-                parent: _pulseController,
-                curve: Curves.easeInOut,
-              ),
-              child: Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: _isSpeaking
-                      ? theme.colorScheme.primary.withValues(alpha: 0.3)
-                      : Colors.white.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: _isSpeaking
-                        ? theme.colorScheme.primary
-                        : Colors.white.withValues(alpha: 0.3),
-                    width: 3,
-                  ),
-                ),
-                child: Icon(
-                  _isSpeaking ? Icons.volume_up_rounded : Icons.mic_rounded,
-                  size: 40,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Current status text
-            Text(
-              _isSpeaking ? 'Speaking...' : 'Voice Mode',
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-
-            const Spacer(flex: 1),
-
-            // Next dose info card
-            if (next != null)
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 24),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    width: 1.5,
-                  ),
-                ),
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
                 child: Column(
                   children: [
-                    Text(
-                      next.medicine.name,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                    const SizedBox(height: 8),
+
+                    // Status indicator
+                    ScaleTransition(
+                      scale: CurvedAnimation(
+                        parent: _pulseController,
+                        curve: Curves.easeInOut,
+                      ),
+                      child: Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: _isSpeaking
+                              ? theme.colorScheme.primary.withValues(alpha: 0.3)
+                              : Colors.white.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _isSpeaking
+                                ? theme.colorScheme.primary
+                                : Colors.white.withValues(alpha: 0.3),
+                            width: 3,
+                          ),
+                        ),
+                        child: Icon(
+                          _isSpeaking
+                              ? Icons.volume_up_rounded
+                              : Icons.mic_rounded,
+                          size: 40,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+
+                    const SizedBox(height: 24),
+
+                    // Current status text
                     Text(
-                      next.medicine.doseLabel,
+                      _isSpeaking ? 'Speaking...' : l10n.speakReminder,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      AppDateUtils.timeLabel(
-                        next.dose.scheduledAt,
-                        locale,
+
+                    const Spacer(flex: 1),
+
+                    // Next dose info card
+                    if (next != null)
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 24),
+                        padding: const EdgeInsets.all(24),
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              AppDateUtils.timeLabel(
+                                next.dose.scheduledAt,
+                                locale,
+                              ),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: teal,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              next.medicine.name,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              next.medicine.doseLabel,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.8),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w700,
+
+                    const Spacer(flex: 2),
+
+                    // Big action buttons
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        children: [
+                          // TAKE button
+                          if (next != null)
+                            _VoiceButton(
+                              label: l10n.homeMarkAsTaken,
+                              icon: Icons.check_circle_rounded,
+                              background: const Color(0xFF2E9E57),
+                              foreground: Colors.white,
+                              onTap: () async {
+                                _speak(
+                                  'Marking ${next.medicine.name} as taken',
+                                );
+                                await appState.markTaken(next);
+                                if (mounted) {
+                                  await Future.delayed(
+                                    const Duration(seconds: 1),
+                                  );
+                                  _announceStatus();
+                                }
+                              },
+                            ),
+
+                          const SizedBox(height: 16),
+
+                          // SKIP button
+                          if (next != null)
+                            _VoiceButton(
+                              label: l10n.alarmLater,
+                              icon: Icons.skip_next_rounded,
+                              background: Colors.white.withValues(alpha: 0.14),
+                              foreground: Colors.white,
+                              onTap: () async {
+                                _speak('Skipping ${next.medicine.name}');
+                                await appState.markSkipped(next);
+                                if (mounted) {
+                                  await Future.delayed(
+                                    const Duration(seconds: 1),
+                                  );
+                                  _announceStatus();
+                                }
+                              },
+                            ),
+
+                          const SizedBox(height: 16),
+
+                          // REPEAT button
+                          _VoiceButton(
+                            label: l10n.speakReminder,
+                            icon: Icons.volume_up_rounded,
+                            background: teal,
+                            foreground: const Color(0xFF00363A),
+                            onTap: _announceStatus,
+                          ),
+                        ],
                       ),
                     ),
+
+                    const Spacer(flex: 1),
+
+                    // Today's progress
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 24),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _ProgressStat(
+                            value: '${stats.taken}',
+                            label: l10n.homeTaken,
+                            color: theme.successColor,
+                          ),
+                          _ProgressStat(
+                            value: '${stats.pending}',
+                            label: l10n.homeRemaining,
+                            color: Colors.white,
+                          ),
+                          if (stats.missed > 0)
+                            _ProgressStat(
+                              value: '${stats.missed}',
+                              label: l10n.homeMissed,
+                              color: theme.missedColor,
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
                   ],
                 ),
               ),
-
-            const Spacer(flex: 2),
-
-            // Big action buttons
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  // TAKE button
-                  if (next != null)
-                    _VoiceButton(
-                      label: l10n.homeMarkAsTaken,
-                      icon: Icons.check_rounded,
-                      color: theme.successColor,
-                      onTap: () async {
-                        _speak('Marking ${next.medicine.name} as taken');
-                        await appState.markTaken(next);
-                        if (mounted) {
-                          await Future.delayed(const Duration(seconds: 1));
-                          _announceStatus();
-                        }
-                      },
-                    ),
-
-                  const SizedBox(height: 16),
-
-                  // SKIP button
-                  if (next != null)
-                    _VoiceButton(
-                      label: l10n.alarmLater,
-                      icon: Icons.skip_next_rounded,
-                      color: theme.colorScheme.outline,
-                      onTap: () async {
-                        _speak('Skipping ${next.medicine.name}');
-                        await appState.markSkipped(next);
-                        if (mounted) {
-                          await Future.delayed(const Duration(seconds: 1));
-                          _announceStatus();
-                        }
-                      },
-                    ),
-
-                  const SizedBox(height: 16),
-
-                  // REPEAT button
-                  _VoiceButton(
-                    label: l10n.speakReminder,
-                    icon: Icons.replay_rounded,
-                    color: theme.colorScheme.primary,
-                    onTap: _announceStatus,
-                  ),
-                ],
-              ),
             ),
-
-            const Spacer(flex: 1),
-
-            // Today's progress
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _ProgressStat(
-                    value: '${stats.taken}',
-                    label: l10n.homeTaken,
-                    color: theme.successColor,
-                  ),
-                  _ProgressStat(
-                    value: '${stats.pending}',
-                    label: l10n.homeRemaining,
-                    color: Colors.white,
-                  ),
-                  if (stats.missed > 0)
-                    _ProgressStat(
-                      value: '${stats.missed}',
-                      label: l10n.homeMissed,
-                      color: theme.missedColor,
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-          ],
+          ),
         ),
       ),
     );
@@ -276,13 +318,15 @@ class _VoiceButton extends StatelessWidget {
   const _VoiceButton({
     required this.label,
     required this.icon,
-    required this.color,
+    required this.background,
+    required this.foreground,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
-  final Color color;
+  final Color background;
+  final Color foreground;
   final VoidCallback onTap;
 
   @override
@@ -290,35 +334,19 @@ class _VoiceButton extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: double.infinity,
-      height: 80,
-      child: Material(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: color.withValues(alpha: 0.4),
-                width: 2,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 32, color: color),
-                const SizedBox(width: 16),
-                Text(
-                  label,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
+      height: 76,
+      child: FilledButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 30),
+        label: Text(label),
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          textStyle: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
           ),
         ),
       ),
@@ -352,8 +380,8 @@ class _ProgressStat extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: Colors.white.withValues(alpha: 0.6),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: Colors.white.withValues(alpha: 0.75),
           ),
         ),
       ],

@@ -439,6 +439,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get histTrendNeedsWork => 'Adherence needs improvement';
 
   @override
+  String get setRemindersGroup => 'Reminders';
+
+  @override
+  String get setTimingGroup => 'Timing';
+
+  @override
+  String get setBackupTitle => 'Backup & Restore';
+
+  @override
+  String get setBackupDesc => 'Save or restore your data';
+
+  @override
   String get setData => 'Data';
 
   @override

@@ -131,10 +131,7 @@ class PageHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.headlineMedium,
-              ),
+              Text(title, style: theme.textTheme.headlineMedium),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -221,10 +218,17 @@ class Pill extends StatelessWidget {
             Icon(icon, size: large ? 18 : 16, color: color),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: (large ? theme.textTheme.labelLarge : theme.textTheme.labelMedium)
-                ?.copyWith(color: color, fontWeight: FontWeight.w800),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  (large
+                          ? theme.textTheme.labelLarge
+                          : theme.textTheme.labelMedium)
+                      ?.copyWith(color: color, fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -386,8 +390,10 @@ class SettingsRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 10), trailing!]
-            else if (onTap != null)
+            if (trailing != null) ...[
+              const SizedBox(width: 10),
+              trailing!,
+            ] else if (onTap != null)
               Icon(
                 Icons.chevron_right_rounded,
                 color: theme.colorScheme.onSurfaceVariant,
@@ -417,6 +423,40 @@ class GroupCard extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(mainAxisSize: MainAxisSize.min, children: items),
+    );
+  }
+}
+
+/// The DoseWise logo on a soft white tile — used on the first-run screens.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 128});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.06),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(size * 0.26),
+          border: Border.all(color: scheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: 0.18),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.2),
+          child: Image.asset('assets/dosewise_logo.png', fit: BoxFit.contain),
+        ),
+      ),
     );
   }
 }

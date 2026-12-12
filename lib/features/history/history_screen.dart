@@ -9,6 +9,8 @@ import '../../data/models/dose_entry.dart';
 import '../../data/models/dose_status.dart';
 import '../../data/models/food_instruction.dart';
 import '../../state/app_state.dart';
+import '../widgets/status_view.dart';
+import '../widgets/ui.dart';
 
 enum _Range { today, week, all }
 
@@ -61,7 +63,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final appState = context.watch<AppState>();
     if (_lastRevision != appState.revision) {
       _lastRevision = appState.revision;
@@ -77,45 +78,43 @@ class _HistoryScreenState extends State<HistoryScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-              child: Text(
-                l10n.histTitle,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: PageHeader(
+                title: l10n.histTitle,
+                trailing: OutlinedButton.icon(
+                  onPressed: () => _exportFromCurrent(l10n),
+                  icon: const Icon(Icons.ios_share_rounded, size: 20),
+                  label: Text(l10n.histExport),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  _RangeChip(
-                    label: l10n.histToday,
-                    selected: _range == _Range.today,
-                    onTap: () {
-                      _range = _Range.today;
-                      _reload();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  _RangeChip(
-                    label: l10n.histThisWeek,
-                    selected: _range == _Range.week,
-                    onTap: () {
-                      _range = _Range.week;
-                      _reload();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  _RangeChip(
-                    label: l10n.histAll,
-                    selected: _range == _Range.all,
-                    onTap: () {
-                      _range = _Range.all;
-                      _reload();
-                    },
-                  ),
-                ],
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<_Range>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: _Range.today,
+                      label: Text(l10n.histToday),
+                    ),
+                    ButtonSegment(
+                      value: _Range.week,
+                      label: Text(l10n.histThisWeek),
+                    ),
+                    ButtonSegment(value: _Range.all, label: Text(l10n.histAll)),
+                  ],
+                  selected: {_range},
+                  onSelectionChanged: (v) {
+                    _range = v.first;
+                    _reload();
+                  },
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -130,6 +129,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   if (data == null) return const SizedBox.shrink();
                   final allEntries = data.$1;
                   final stats = data.$2;
+                  _lastEntries = allEntries;
 
                   if (allEntries.isEmpty) {
                     return _Empty(text: l10n.histEmpty);
@@ -138,18 +138,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   final entries = _statusFilter == null
                       ? allEntries
                       : allEntries
-                          .where((e) =>
-                              e.effectiveStatus(grace, DateTime.now()) ==
-                              _statusFilter)
-                          .toList();
+                            .where(
+                              (e) =>
+                                  e.effectiveStatus(grace, DateTime.now()) ==
+                                  _statusFilter,
+                            )
+                            .toList();
 
                   return ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      0,
-                      20,
-                      MediaQuery.paddingOf(context).bottom + 108,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                     children: [
                       _SummaryCard(stats: stats, l10n: l10n),
                       if (_range == _Range.week && stats.total > 0)
@@ -160,14 +157,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       const SizedBox(height: 14),
                       _StatusFilterBar(
                         selected: _statusFilter,
-                        onSelected: (s) =>
-                            setState(() => _statusFilter = s),
+                        onSelected: (s) => setState(() => _statusFilter = s),
                       ),
-                      const SizedBox(height: 12),
-                      _ExportRow(
-                        onTap: () => _exportCsv(allEntries, l10n),
-                      ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       if (entries.isEmpty)
                         _Empty(text: l10n.histEmpty)
                       else
@@ -202,16 +194,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final list = groups[day]!
         ..sort((a, b) => b.dose.scheduledAt.compareTo(a.dose.scheduledAt));
       widgets.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Text(
-            AppDateUtils.sameDay(day, now)
-                ? l10n.histToday
-                : AppDateUtils.dayLabel(day, locale),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+        SectionHeader(
+          AppDateUtils.sameDay(day, now)
+              ? l10n.histToday
+              : AppDateUtils.dayLabel(day, locale),
+          padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
         ),
       );
       for (final e in list) {
@@ -220,6 +207,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
     return widgets;
   }
+
+  /// Entries of the range currently on screen (for Export).
+  List<DoseEntry> _lastEntries = const [];
+
+  void _exportFromCurrent(AppLocalizations l10n) =>
+      _exportCsv(_lastEntries, l10n);
 
   void _exportCsv(List<DoseEntry> entries, AppLocalizations l10n) {
     final locale = context.read<AppState>().settings.settings.locale;
@@ -231,8 +224,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       final actual = e.dose.takenAt != null
           ? AppDateUtils.timeLabel(e.dose.takenAt!, locale)
           : e.dose.skippedAt != null
-              ? AppDateUtils.timeLabel(e.dose.skippedAt!, locale)
-              : '';
+          ? AppDateUtils.timeLabel(e.dose.skippedAt!, locale)
+          : '';
       final name = e.medicine.name.replaceAll(',', ';');
       final dose = e.medicine.doseLabel.replaceAll(',', ';');
       final food = e.medicine.foodInstruction.name;
@@ -250,10 +243,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
           child: SingleChildScrollView(
             child: SelectableText(
               buffer.toString(),
-              style: Theme.of(ctx)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(fontFamily: 'monospace'),
+              style: Theme.of(
+                ctx,
+              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
             ),
           ),
         ),
@@ -270,48 +262,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
 // ---------------------------------------------------------------------------
 
-class _RangeChip extends StatelessWidget {
-  const _RangeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Material(
-        color: selected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: selected
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _StatusFilterBar extends StatelessWidget {
   const _StatusFilterBar({required this.selected, required this.onSelected});
 
@@ -322,44 +272,49 @@ class _StatusFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final items = <(DoseStatus?, String, Color)>[
-      (null, l10n.histAll, theme.colorScheme.primary),
-      (DoseStatus.taken, l10n.statusTaken, theme.successColor),
-      (DoseStatus.missed, l10n.statusMissed, theme.missedColor),
-      (DoseStatus.skipped, l10n.statusSkipped, theme.colorScheme.outline),
-      (DoseStatus.pending, l10n.statusPending, theme.pendingColor),
+    final items = <(DoseStatus?, String)>[
+      (null, l10n.histAll),
+      (DoseStatus.taken, l10n.statusTaken),
+      (DoseStatus.missed, l10n.statusMissed),
+      (DoseStatus.skipped, l10n.statusSkipped),
+      (DoseStatus.pending, l10n.statusPending),
     ];
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final (value, label, color) = items[i];
-          final isSel = value == selected;
-          return Material(
-            color: isSel ? color : theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(19),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(19),
-              onTap: () => onSelected(value),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Center(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isSel ? Colors.white : theme.colorScheme.onSurface,
-                    ),
-                  ),
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (value, label) in items)
+          Builder(
+            builder: (context) {
+              final isSel = value == selected;
+              final (Color fg, Color bg) = value == null
+                  ? (
+                      theme.colorScheme.onPrimaryContainer,
+                      theme.colorScheme.primaryContainer,
+                    )
+                  : (() {
+                      final (_, c, b) = statusPalette(theme, value);
+                      return (c, b);
+                    })();
+              return FilterChip(
+                label: Text(label),
+                selected: isSel,
+                showCheckmark: isSel,
+                onSelected: (_) => onSelected(value),
+                selectedColor: bg,
+                checkmarkColor: fg,
+                labelStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: isSel ? fg : theme.colorScheme.onSurface,
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+                side: BorderSide(
+                  color: isSel ? fg : theme.colorScheme.outlineVariant,
+                  width: isSel ? 1.5 : 1.2,
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 }
@@ -431,10 +386,21 @@ class _SummaryCard extends StatelessWidget {
                   spacing: 14,
                   runSpacing: 4,
                   children: [
-                    _Count(theme.successColor, l10n.histTakenCount, stats.taken),
-                    _Count(theme.missedColor, l10n.histMissedCount, stats.missed),
-                    _Count(theme.colorScheme.outline, l10n.histSkippedCount,
-                        stats.skipped),
+                    _Count(
+                      theme.successColor,
+                      l10n.histTakenCount,
+                      stats.taken,
+                    ),
+                    _Count(
+                      theme.missedColor,
+                      l10n.histMissedCount,
+                      stats.missed,
+                    ),
+                    _Count(
+                      theme.colorScheme.outline,
+                      l10n.histSkippedCount,
+                      stats.skipped,
+                    ),
                   ],
                 ),
               ],
@@ -471,46 +437,6 @@ class _Count extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ExportRow extends StatelessWidget {
-  const _ExportRow({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Icon(Icons.download_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  l10n.histExport,
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  color: theme.colorScheme.outline),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -749,13 +675,13 @@ class _TrendIndicator extends StatelessWidget {
     final icon = isGood
         ? Icons.trending_up_rounded
         : currentPercent >= 50
-            ? Icons.trending_flat_rounded
-            : Icons.trending_down_rounded;
+        ? Icons.trending_flat_rounded
+        : Icons.trending_down_rounded;
     final color = isGood
         ? theme.successColor
         : currentPercent >= 50
-            ? theme.pendingColor
-            : theme.missedColor;
+        ? theme.pendingColor
+        : theme.missedColor;
     final label = isGood ? l10n.histTrendGood : l10n.histTrendNeedsWork;
 
     return Padding(

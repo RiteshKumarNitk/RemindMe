@@ -33,19 +33,21 @@ class _VitalsLogScreenState extends State<VitalsLogScreen> {
     for (final key in keys) {
       final data = prefs.getStringList(key);
       if (data != null && data.length >= 4) {
-        entries.add(VitalEntry(
-          id: int.tryParse(data[0]),
-          type: VitalType.values.firstWhere(
-            (t) => t.name == data[1],
-            orElse: () => VitalType.bloodPressure,
+        entries.add(
+          VitalEntry(
+            id: int.tryParse(data[0]),
+            type: VitalType.values.firstWhere(
+              (t) => t.name == data[1],
+              orElse: () => VitalType.bloodPressure,
+            ),
+            value: double.tryParse(data[2]) ?? 0,
+            value2: data.length > 3 ? double.tryParse(data[3]) : null,
+            recordedAt: data.length > 4
+                ? DateTime.tryParse(data[4]) ?? DateTime.now()
+                : DateTime.now(),
+            notes: data.length > 5 ? data[5] : null,
           ),
-          value: double.tryParse(data[2]) ?? 0,
-          value2: data.length > 3 ? double.tryParse(data[3]) : null,
-          recordedAt: data.length > 4
-              ? DateTime.tryParse(data[4]) ?? DateTime.now()
-              : DateTime.now(),
-          notes: data.length > 5 ? data[5] : null,
-        ));
+        );
       }
     }
     entries.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
@@ -104,8 +106,7 @@ class _VitalsLogScreenState extends State<VitalsLogScreen> {
                     child: ChoiceChip(
                       label: Text(type.displayName),
                       selected: _selectedType == type,
-                      onSelected: (_) =>
-                          setState(() => _selectedType = type),
+                      onSelected: (_) => setState(() => _selectedType = type),
                     ),
                   ),
               ],
@@ -116,10 +117,7 @@ class _VitalsLogScreenState extends State<VitalsLogScreen> {
           if (filtered.length >= 2)
             SizedBox(
               height: 180,
-              child: _VitalChart(
-                entries: filtered,
-                type: _selectedType,
-              ),
+              child: _VitalChart(entries: filtered, type: _selectedType),
             ),
 
           // Entries list
@@ -257,10 +255,7 @@ class _AddVitalSheetState extends State<_AddVitalSheet> {
                   padding: EdgeInsets.symmetric(horizontal: 12),
                   child: Text(
                     '/',
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w300,
-                    ),
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.w300),
                   ),
                 ),
                 Expanded(
@@ -294,15 +289,17 @@ class _AddVitalSheetState extends State<_AddVitalSheet> {
                 final v1 = double.tryParse(_controller1.text);
                 if (v1 == null) return;
                 final v2 = isBP ? double.tryParse(_controller2.text) : null;
-                widget.onSave(VitalEntry(
-                  type: widget.type,
-                  value: v1,
-                  value2: v2,
-                  recordedAt: DateTime.now(),
-                  notes: _notesController.text.isNotEmpty
-                      ? _notesController.text
-                      : null,
-                ));
+                widget.onSave(
+                  VitalEntry(
+                    type: widget.type,
+                    value: v1,
+                    value2: v2,
+                    recordedAt: DateTime.now(),
+                    notes: _notesController.text.isNotEmpty
+                        ? _notesController.text
+                        : null,
+                  ),
+                );
               },
               child: const Text('Save Reading'),
             ),
@@ -382,10 +379,7 @@ class _VitalTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                AppDateUtils.timeLabel(
-                  entry.recordedAt,
-                  'en',
-                ),
+                AppDateUtils.timeLabel(entry.recordedAt, 'en'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -543,11 +537,7 @@ class _LineChartPainter extends CustomPainter {
       final y = range > 0
           ? size.height - ((values[i] - minVal) / range) * size.height
           : size.height / 2;
-      canvas.drawCircle(
-        Offset(x, y),
-        3,
-        dotPaint,
-      );
+      canvas.drawCircle(Offset(x, y), 3, dotPaint);
     }
   }
 

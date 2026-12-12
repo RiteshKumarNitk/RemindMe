@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/localization/generated/app_localizations.dart';
+import '../widgets/ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utilities/date_utils.dart';
 import '../../services/auth_service.dart';
@@ -211,13 +212,15 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
               subtitle: 'Scan another family member\'s QR code',
               onTap: () {
                 Navigator.of(ctx).pop();
-                Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => const FamilyQrScanScreen(),
-                  ),
-                ).then((result) {
-                  if (result == true) _loadMembers();
-                });
+                Navigator.of(context)
+                    .push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => const FamilyQrScanScreen(),
+                      ),
+                    )
+                    .then((result) {
+                      if (result == true) _loadMembers();
+                    });
               },
             ),
             const SizedBox(height: 12),
@@ -230,9 +233,7 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
               onTap: () {
                 Navigator.of(ctx).pop();
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const FamilyQrShowScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const FamilyQrShowScreen()),
                 );
               },
             ),
@@ -274,29 +275,11 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
         children: [
           // Firebase not configured warning
           if (!auth.firebaseAvailable) ...[
-            Card(
-              color: theme.colorScheme.errorContainer.withValues(alpha: 0.5),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.cloud_off_rounded,
-                      color: theme.colorScheme.onErrorContainer,
-                      size: 28,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        l10n.familySyncNotConfigured,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            InfoBanner(
+              icon: Icons.cloud_off_rounded,
+              title: l10n.familySync,
+              body: l10n.familySyncNotConfigured,
+              tone: BannerTone.warning,
             ),
             const SizedBox(height: 16),
           ],
@@ -377,55 +360,53 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
               ),
             ),
             const SizedBox(height: 20),
-          ] else ...[
+          ] else if (auth.isSignedIn) ...[
             // Signed-in user card
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      child: Text(
-                        auth.displayName.isNotEmpty
-                            ? auth.displayName[0].toUpperCase()
-                            : '?',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w800,
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    child: Text(
+                      auth.displayName.isNotEmpty
+                          ? auth.displayName[0].toUpperCase()
+                          : '?',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          auth.displayName.isNotEmpty
+                              ? auth.displayName
+                              : auth.email,
+                          style: theme.textTheme.titleMedium,
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                        if (auth.email.isNotEmpty &&
+                            auth.displayName.isNotEmpty)
                           Text(
-                            auth.displayName.isNotEmpty
-                                ? auth.displayName
-                                : auth.email,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          if (auth.email.isNotEmpty &&
-                              auth.displayName.isNotEmpty)
-                            Text(
-                              auth.email,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                            auth.email,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: l10n.syncSignOut,
-                      icon: const Icon(Icons.logout_rounded),
-                      onPressed: () => auth.signOut(),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.syncSignOut,
+                    icon: const Icon(Icons.logout_rounded),
+                    onPressed: () => auth.signOut(),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -470,9 +451,7 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
                       context: context,
                       builder: (ctx) => AlertDialog(
                         title: const Text('Remove Member'),
-                        content: Text(
-                          'Remove ${member.name} from the family?',
-                        ),
+                        content: Text('Remove ${member.name} from the family?'),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.of(ctx).pop(false),
@@ -525,9 +504,8 @@ class _FamilySyncScreenState extends State<FamilySyncScreen> {
               title: Text(l10n.missedAlerts),
               subtitle: Text(l10n.missedAlertsDesc),
               value: context.read<SettingsController>().missedAlertsEnabled,
-              onChanged: (v) => context
-                  .read<SettingsController>()
-                  .setMissedAlertsEnabled(v),
+              onChanged: (v) =>
+                  context.read<SettingsController>().setMissedAlertsEnabled(v),
             ),
             const SizedBox(height: 12),
 
@@ -647,11 +625,7 @@ class _AddMemberOption extends StatelessWidget {
                   color: theme.colorScheme.primaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  icon,
-                  color: theme.colorScheme.primary,
-                  size: 28,
-                ),
+                child: Icon(icon, color: theme.colorScheme.primary, size: 28),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -705,8 +679,8 @@ class _MemberTile extends StatelessWidget {
     final roleLabel = member.role == 'primary'
         ? 'Owner'
         : member.role == 'admin'
-            ? 'Admin'
-            : 'Member';
+        ? 'Admin'
+        : 'Member';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -765,8 +739,9 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final lastSync = sync.lastSyncAt;
-    final color =
-        sync.lastError != null ? theme.missedColor : theme.successColor;
+    final color = sync.lastError != null
+        ? theme.missedColor
+        : theme.successColor;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -776,8 +751,8 @@ class _StatusCard extends StatelessWidget {
               sync.syncing
                   ? Icons.sync_rounded
                   : sync.lastError != null
-                      ? Icons.error_outline_rounded
-                      : Icons.cloud_done_rounded,
+                  ? Icons.error_outline_rounded
+                  : Icons.cloud_done_rounded,
               size: 34,
               color: color,
             ),
@@ -790,16 +765,18 @@ class _StatusCard extends StatelessWidget {
                     sync.syncing
                         ? l10n.syncStatusSyncing
                         : sync.lastError != null
-                            ? l10n.syncFailed
-                            : l10n.syncStatusSynced,
+                        ? l10n.syncFailed
+                        : l10n.syncStatusSynced,
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
                     lastSync == null
                         ? l10n.syncNever
                         : l10n.syncLastSync(
-                            AppDateUtils.timeLabel(lastSync,
-                                Localizations.localeOf(context).languageCode),
+                            AppDateUtils.timeLabel(
+                              lastSync,
+                              Localizations.localeOf(context).languageCode,
+                            ),
                           ),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -829,8 +806,6 @@ class _StatusCard extends StatelessWidget {
     );
   }
 }
-
-
 
 class _SyncErrorCard extends StatelessWidget {
   const _SyncErrorCard({required this.raw, required this.l10n});

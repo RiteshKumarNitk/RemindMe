@@ -87,9 +87,9 @@ class _HomeScreenState extends State<HomeScreen> {
         .where((e) => _isDue(e, settings.graceDuration, now))
         .toList();
 
-    void openSettings() => Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-    );
+    void openSettings() => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
 
     return SafeArea(
       bottom: false,
@@ -290,8 +290,9 @@ class _Header extends StatelessWidget {
             child: CircleAvatar(
               radius: 26,
               backgroundColor: scheme.primaryContainer,
-              foregroundImage:
-                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              foregroundImage: photoUrl.isNotEmpty
+                  ? NetworkImage(photoUrl)
+                  : null,
               child: name.isNotEmpty
                   ? Text(
                       name.characters.first.toUpperCase(),

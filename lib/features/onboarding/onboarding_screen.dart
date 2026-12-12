@@ -5,6 +5,7 @@ import '../../core/localization/generated/app_localizations.dart';
 import '../../services/settings_controller.dart';
 import '../../state/app_state.dart';
 import '../widgets/big_button.dart';
+import '../widgets/ui.dart';
 
 /// First-run two-step setup: welcome → permissions.
 /// Each step has a clear explanation so elderly users understand WHY each
@@ -66,7 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(28, 32, 28, 32),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
           children: [
             // Step indicator dots
             Row(
@@ -110,12 +111,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const SizedBox(height: 8),
             BigTextButton(
               label: l10n.obSkip,
-              onPressed: _busy ? null : () async {
-                final settings = context.read<SettingsController>();
-                await settings.setOnboardingDone(true);
-                if (!mounted) return;
-                widget.onComplete?.call();
-              },
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final settings = context.read<SettingsController>();
+                      await settings.setOnboardingDone(true);
+                      if (!mounted) return;
+                      widget.onComplete?.call();
+                    },
             ),
           ],
         ),
@@ -125,40 +128,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _buildWelcome(AppLocalizations l10n, ThemeData theme) {
     return [
-      // Large decorative icon with background circle
-      Center(
-        child: Container(
-          width: 140,
-          height: 140,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: theme.colorScheme.primaryContainer,
-          ),
-          child: Icon(
-            Icons.medication_rounded,
-            size: 72,
-            color: theme.colorScheme.primary,
-          ),
-        ),
-      ),
-      const SizedBox(height: 28),
+      const BrandMark(size: 128),
+      const SizedBox(height: 32),
       Text(
         l10n.obWelcome,
-        style: theme.textTheme.displaySmall,
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 12),
-      Text(
-        l10n.obTitle,
-        style: theme.textTheme.headlineMedium?.copyWith(
-          color: theme.colorScheme.primary,
-        ),
+        style: theme.textTheme.headlineLarge,
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 20),
       Text(
         l10n.obBody,
-        style: theme.textTheme.bodyLarge,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 32),
@@ -177,12 +159,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _buildPermissions(AppLocalizations l10n, ThemeData theme) {
     return [
-      Icon(
-        Icons.notifications_active_rounded,
-        size: 64,
-        color: theme.colorScheme.primary,
+      Center(
+        child: IconTile(
+          icon: Icons.notifications_active_rounded,
+          color: theme.colorScheme.onPrimaryContainer,
+          background: theme.colorScheme.primaryContainer,
+          size: 104,
+        ),
       ),
-      const SizedBox(height: 20),
+      const SizedBox(height: 24),
       Text(
         l10n.setPermissions,
         style: theme.textTheme.headlineMedium,
@@ -190,8 +175,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        l10n.setNotifDesc,
-        style: theme.textTheme.bodyLarge,
+        l10n.permNotifBody,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 24),
@@ -206,12 +193,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         icon: Icons.alarm_add_rounded,
         title: l10n.setExactAlarm,
         subtitle: l10n.setExactDesc,
-        color: theme.colorScheme.secondary,
+        color: theme.colorScheme.tertiary,
       ),
     ];
   }
-
-
 }
 
 class _PermissionCard extends StatelessWidget {
@@ -230,43 +215,33 @@ class _PermissionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(icon, size: 28, color: color),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          IconTile(icon: icon, color: color, size: 52),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

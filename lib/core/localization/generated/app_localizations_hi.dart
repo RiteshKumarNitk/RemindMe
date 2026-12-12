@@ -439,6 +439,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get histTrendNeedsWork => 'अनुपालन में सुधार की ज़रूरत है';
 
   @override
+  String get setRemindersGroup => 'रिमाइंडर';
+
+  @override
+  String get setTimingGroup => 'समय';
+
+  @override
+  String get setBackupTitle => 'बैकअप और रिस्टोर';
+
+  @override
+  String get setBackupDesc => 'अपना डेटा सेव या वापस लाएँ';
+
+  @override
   String get setData => 'डेटा';
 
   @override

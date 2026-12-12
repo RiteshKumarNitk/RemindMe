@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../../services/auth_service.dart';
 import '../../services/settings_controller.dart';
+import '../settings/family_sync_screen.dart';
 import '../settings/settings_screen.dart';
+import '../widgets/ui.dart';
 
 /// Profile screen: shows user info, allows editing name/age, and logout.
 class ProfileScreen extends StatefulWidget {
@@ -50,86 +52,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
-            Text(l10n.profileTitle, style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 24),
-
-            // Profile header with photo/avatar
-            Center(
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 52,
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    backgroundImage: auth.photoUrl.isNotEmpty
-                        ? NetworkImage(auth.photoUrl)
-                        : null,
-                    child: auth.photoUrl.isEmpty
-                        ? Icon(
-                            Icons.person_rounded,
-                            size: 52,
-                            color: theme.colorScheme.primary,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  if (auth.isSignedIn) ...[
-                    Text(
-                      auth.displayName.isNotEmpty ? auth.displayName : l10n.profileNoName,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    if (auth.email.isNotEmpty)
-                      Text(
-                        auth.email,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        l10n.profileSignedIn,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    Text(
-                      settings.userName.isNotEmpty
-                          ? settings.userName
-                          : l10n.profileGuestUser,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        l10n.profileOfflineMode,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            PageHeader(title: l10n.profileTitle),
+            const SizedBox(height: 18),
+            _ProfileHero(
+              name: auth.isSignedIn
+                  ? (auth.displayName.isNotEmpty
+                        ? auth.displayName
+                        : l10n.profileNoName)
+                  : (settings.userName.isNotEmpty
+                        ? settings.userName
+                        : l10n.profileGuestUser),
+              subtitle: auth.isSignedIn && auth.email.isNotEmpty
+                  ? auth.email
+                  : (settings.settings.userAge != null
+                        ? '${l10n.profileAge}: ${settings.settings.userAge}'
+                        : null),
+              photoUrl: auth.photoUrl,
+              statusLabel: auth.isSignedIn
+                  ? l10n.profileSignedIn
+                  : l10n.profileOfflineMode,
+              signedIn: auth.isSignedIn,
+              onEdit: _editing ? null : () => setState(() => _editing = true),
+              editTooltip: l10n.profileEditInfo,
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 8),
 
             // Personal info section
             _SectionHeader(l10n.profilePersonalInfo),
@@ -202,8 +148,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   final rows = <Widget>[];
                   void add(IconData icon, String label, String? value) {
                     if (value == null || value.trim().isEmpty) return;
-                    if (rows.isNotEmpty) rows.add(const Divider());
-                    rows.add(_InfoRow(icon: icon, label: label, value: value));
+                    rows.add(
+                      SettingsRow(icon: icon, title: value, subtitle: label),
+                    );
                   }
 
                   final name = settings.userName.isNotEmpty
@@ -226,7 +173,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surface,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: theme.colorScheme.outlineVariant),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Text(
                         l10n.profileNoInfoYet,
@@ -236,12 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     );
                   }
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(children: rows),
-                    ),
-                  );
+                  return GroupCard(children: rows);
                 },
               ),
               const SizedBox(height: 12),
@@ -252,7 +196,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: const Icon(Icons.edit_rounded),
                   label: Text(l10n.profileEditInfo),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
+                    minimumSize: const Size.fromHeight(56),
                   ),
                 ),
               ),
@@ -265,7 +209,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             if (auth.isSignedIn) ...[
               // Sign out button
-              Card(
+              AppCard(
+                padding: EdgeInsets.zero,
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   minTileHeight: 60,
@@ -286,9 +231,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ] else ...[
               // Sign in prompt
-              Card(
+              AppCard(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.zero,
                   child: Column(
                     children: [
                       Icon(
@@ -312,11 +257,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               final user = await auth.signInWithGoogle();
                               if (user != null && mounted) {
                                 messenger.showSnackBar(
-                                  SnackBar(content: Text(l10n.profileWelcomeBack)),
+                                  SnackBar(
+                                    content: Text(l10n.profileWelcomeBack),
+                                  ),
                                 );
                               }
                             },
-                            icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+                            icon: const Icon(
+                              Icons.g_mobiledata_rounded,
+                              size: 28,
+                            ),
                             label: Text(l10n.syncGoogleSignIn),
                           ),
                         ),
@@ -333,52 +283,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
             const SizedBox(height: 24),
 
-            // Settings link
+            // Settings & family
             _SectionHeader(l10n.setTitle),
-            Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                minTileHeight: 60,
-                leading: Icon(
-                  Icons.settings_rounded,
-                  size: 28,
-                  color: theme.colorScheme.primary,
-                ),
-                title: Text(l10n.setTitle, style: theme.textTheme.titleMedium),
-                subtitle: Text(
-                  l10n.familySyncDesc,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 30,
-                  color: theme.colorScheme.outline,
-                ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SettingsScreen(),
+            GroupCard(
+              children: [
+                SettingsRow(
+                  icon: Icons.tune_rounded,
+                  title: l10n.setTitle,
+                  subtitle:
+                      '${l10n.setLanguage} · ${l10n.setNotificationSound} · '
+                      '${l10n.setDarkMode}',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SettingsScreen(),
+                    ),
                   ),
                 ),
-              ),
+                SettingsRow(
+                  icon: Icons.family_restroom_rounded,
+                  iconColor: theme.colorScheme.tertiary,
+                  title: l10n.familySync,
+                  subtitle: l10n.familySyncDesc,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const FamilySyncScreen(),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
 
             // App info
             _SectionHeader(l10n.setAbout),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${l10n.appTitle} · v1.0.0',
-                      style: theme.textTheme.titleMedium,
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/dosewise_logo.png',
+                          width: 44,
+                          height: 44,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${l10n.appTitle} · v1.0.0',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.aboutBody,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(height: 8),
-                    Text(l10n.aboutBody, style: theme.textTheme.bodyMedium),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -444,9 +412,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (confirmed == true && context.mounted) {
       await auth.signOut();
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.profileSignedOut)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.profileSignedOut)));
       }
     }
   }
@@ -458,54 +426,88 @@ class _SectionHeader extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      SectionHeader(text, padding: const EdgeInsets.fromLTRB(4, 18, 4, 10));
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
+/// Avatar, name and account status at the top of the Profile tab.
+class _ProfileHero extends StatelessWidget {
+  const _ProfileHero({
+    required this.name,
+    required this.subtitle,
+    required this.photoUrl,
+    required this.statusLabel,
+    required this.signedIn,
+    required this.onEdit,
+    required this.editTooltip,
   });
 
-  final IconData icon;
-  final String label;
-  final String value;
+  final String name;
+  final String? subtitle;
+  final String photoUrl;
+  final String statusLabel;
+  final bool signedIn;
+  final VoidCallback? onEdit;
+  final String editTooltip;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Icon(icon, size: 24, color: theme.colorScheme.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+    final scheme = theme.colorScheme;
+    return AppCard(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 36,
+            backgroundColor: scheme.primaryContainer,
+            foregroundImage: photoUrl.isNotEmpty
+                ? NetworkImage(photoUrl)
+                : null,
+            child: Text(
+              name.isNotEmpty ? name.characters.first.toUpperCase() : '?',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: scheme.onPrimaryContainer,
               ),
-              Text(value, style: theme.textTheme.titleMedium),
-            ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: theme.textTheme.headlineSmall),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Pill(
+                  icon: signedIn
+                      ? Icons.cloud_done_rounded
+                      : Icons.phone_android_rounded,
+                  label: statusLabel,
+                  color: signedIn ? scheme.primary : scheme.onSurfaceVariant,
+                  background: signedIn
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHigh,
+                ),
+              ],
+            ),
+          ),
+          if (onEdit != null)
+            IconButton.filledTonal(
+              tooltip: editTooltip,
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_rounded),
+            ),
+        ],
+      ),
     );
   }
 }

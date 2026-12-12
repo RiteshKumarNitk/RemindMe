@@ -7,9 +7,11 @@ import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/localization/generated/app_localizations.dart';
+import '../../core/theme/app_theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/sync/invitation_service.dart';
 import '../../services/sync/sync_service.dart';
+import '../widgets/ui.dart';
 
 /// Displays a QR code that family members can scan to connect.
 ///
@@ -50,13 +52,17 @@ class _FamilyQrShowScreenState extends State<FamilyQrShowScreen> {
       }
 
       if (!sync.enabled) {
-        throw StateError('Family sync is not enabled. Create a family code first.');
+        throw StateError(
+          'Family sync is not enabled. Create a family code first.',
+        );
       }
 
       final invitation = await invitationService.createInvitation(
         householdCode: sync.householdCode,
         creatorUid: auth.uid,
-        creatorName: auth.displayName.isNotEmpty ? auth.displayName : 'Family Member',
+        creatorName: auth.displayName.isNotEmpty
+            ? auth.displayName
+            : 'Family Member',
       );
 
       if (mounted) {
@@ -99,36 +105,50 @@ class _FamilyQrShowScreenState extends State<FamilyQrShowScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? _buildError(theme)
-              : _buildQrContent(theme),
+          ? _buildError(theme)
+          : _buildQrContent(theme),
     );
   }
 
   Widget _buildError(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
+    final raw = _error!;
+    // Firebase "no app" errors mean sync isn't set up on this build — show
+    // the friendly explanation instead of the raw exception text.
+    final message = raw.contains('no-app') || raw.contains('Firebase')
+        ? l10n.familySyncNotConfigured
+        : raw.replaceFirst('Bad state: ', '');
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 64,
-              color: theme.colorScheme.error,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _error!,
-              style: theme.textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _createInvitation,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Try Again'),
-            ),
-          ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: AppCard(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconTile(
+                icon: Icons.cloud_off_rounded,
+                color: theme.missedColor,
+                background: theme.missedContainer,
+                size: 80,
+              ),
+              const SizedBox(height: 20),
+              Text(
+                message,
+                style: theme.textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _createInvitation,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Try Again'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -172,7 +192,6 @@ class _FamilyQrShowScreenState extends State<FamilyQrShowScreen> {
                   version: QrVersions.auto,
                   size: 260,
                   backgroundColor: Colors.white,
-
                 ),
                 const SizedBox(height: 24),
                 Text(
@@ -197,7 +216,9 @@ class _FamilyQrShowScreenState extends State<FamilyQrShowScreen> {
 
         // Security info
         Card(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.5,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

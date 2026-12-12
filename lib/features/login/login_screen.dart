@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../../services/auth_service.dart';
 import '../widgets/big_button.dart';
+import '../widgets/ui.dart';
 
 /// Login screen with Google Sign-In. Users can skip to use the app offline.
 class LoginScreen extends StatefulWidget {
@@ -44,40 +45,20 @@ class _LoginScreenState extends State<LoginScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(28, 40, 28, 32),
           children: [
-            // App icon
-            Center(
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.colorScheme.primaryContainer,
-                ),
-                child: Icon(
-                  Icons.medication_rounded,
-                  size: 60,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 12),
+            const BrandMark(size: 140),
+            const SizedBox(height: 36),
             Text(
               l10n.obWelcome,
-              style: theme.textTheme.displaySmall,
+              style: theme.textTheme.headlineLarge,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.obTitle,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               l10n.loginSubtitle,
-              style: theme.textTheme.bodyLarge,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
@@ -97,7 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       : const Icon(Icons.g_mobiledata_rounded, size: 28),
                   label: Text(l10n.loginWithGoogle),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(56),
+                    minimumSize: const Size.fromHeight(60),
                   ),
                 ),
               ),
@@ -124,7 +105,8 @@ class _LoginScreenState extends State<LoginScreen> {
             BigButton(
               label: l10n.loginSkip,
               icon: Icons.arrow_forward_rounded,
-              outlined: true,
+              // The only action when sign-in is unavailable, so make it primary.
+              outlined: auth.firebaseAvailable,
               onPressed: _busy ? null : widget.onSkip,
             ),
 
@@ -195,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 24),
             Text(
               l10n.loginOfflineNote,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,

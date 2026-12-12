@@ -44,11 +44,11 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
     buffer.writeln('║     DOSEWISE MEDICINE REPORT         ║');
     buffer.writeln('╚══════════════════════════════════════╝');
     buffer.writeln();
-    buffer.writeln('Patient: ${appState.settings.userName.isNotEmpty ? appState.settings.userName : "N/A"}');
-    buffer.writeln('Report Period: $_days days');
     buffer.writeln(
-      'Generated: ${AppDateUtils.dateLabel(now, locale)}',
+      'Patient: ${appState.settings.userName.isNotEmpty ? appState.settings.userName : "N/A"}',
     );
+    buffer.writeln('Report Period: $_days days');
+    buffer.writeln('Generated: ${AppDateUtils.dateLabel(now, locale)}');
     buffer.writeln();
     buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
     buffer.writeln('ADHERENCE SUMMARY');
@@ -64,11 +64,7 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
     final perMed = <String, Map<String, int>>{};
     for (final e in entries) {
       final name = e.medicine.name;
-      perMed.putIfAbsent(name, () => {
-        'taken': 0,
-        'missed': 0,
-        'skipped': 0,
-      });
+      perMed.putIfAbsent(name, () => {'taken': 0, 'missed': 0, 'skipped': 0});
       final status = e.effectiveStatus(grace, now);
       switch (status) {
         case DoseStatus.taken:
@@ -133,8 +129,8 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
         final actual = e.dose.takenAt != null
             ? ' at ${AppDateUtils.timeLabel(e.dose.takenAt!, locale)}'
             : e.dose.skippedAt != null
-                ? ' at ${AppDateUtils.timeLabel(e.dose.skippedAt!, locale)}'
-                : '';
+            ? ' at ${AppDateUtils.timeLabel(e.dose.skippedAt!, locale)}'
+            : '';
         buffer.writeln(
           '    $time ${e.medicine.name} ${e.medicine.doseLabel} → ${status.name}$actual',
         );
@@ -158,34 +154,35 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.histExport),
-      ),
+      appBar: AppBar(title: Text(l10n.qaDoctorReport)),
       body: Column(
         children: [
-          // Period selector
+          // Period selector — label above a full-width segmented control so
+          // it never overflows on narrow phones.
           Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Report period:',
+                  'Report period',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const Spacer(),
-                for (final days in [7, 14, 30]) ...[
-                  if (days != 7) const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: Text('$days days'),
-                    selected: _days == days,
-                    onSelected: (_) {
-                      setState(() => _days = days);
-                      _generateReport();
-                    },
-                  ),
-                ],
+                const SizedBox(height: 10),
+                SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final days in [7, 14, 30])
+                      ButtonSegment(value: days, label: Text('$days days')),
+                  ],
+                  selected: {_days},
+                  onSelectionChanged: (v) {
+                    setState(() => _days = v.first);
+                    _generateReport();
+                  },
+                ),
               ],
             ),
           ),
@@ -196,10 +193,10 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
                 ? const Center(child: CircularProgressIndicator())
                 : Container(
                     margin: const EdgeInsets.symmetric(horizontal: 20),
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: theme.colorScheme.outlineVariant,
                       ),
@@ -210,6 +207,7 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontFamily: 'monospace',
                           height: 1.5,
+                          color: theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -225,9 +223,7 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () {
                       if (_reportText != null) {
-                        Clipboard.setData(
-                          ClipboardData(text: _reportText!),
-                        );
+                        Clipboard.setData(ClipboardData(text: _reportText!));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Report copied to clipboard'),
@@ -238,7 +234,7 @@ class _DoctorReportScreenState extends State<DoctorReportScreen> {
                     icon: const Icon(Icons.copy_rounded),
                     label: const Text('Copy'),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      minimumSize: const Size.fromHeight(56),
                     ),
                   ),
                 ),

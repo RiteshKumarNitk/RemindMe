@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/localization/generated/app_localizations.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utilities/date_utils.dart';
 import '../../data/models/dose_entry.dart';
 import '../../data/models/dose_status.dart';
 import '../../services/settings_controller.dart';
 import '../../state/app_state.dart';
+import '../widgets/status_view.dart';
+import '../widgets/ui.dart';
 
-/// Weekly calendar view showing all medicines at a glance.
-/// Each day column shows medicines as colored dots/tiles.
+/// Weekly adherence grid: one row per medicine + time, one column per day.
+/// Medicine names stay fully readable; each cell is a status icon.
 class WeeklyCalendarScreen extends StatefulWidget {
   const WeeklyCalendarScreen({super.key});
 
@@ -38,31 +40,14 @@ class _WeeklyCalendarScreenState extends State<WeeklyCalendarScreen> {
     final grace = settings.graceDuration;
 
     final days = List.generate(7, (i) => _weekStart.add(Duration(days: i)));
+    final weekEnd = days.last;
+    final isThisWeek = AppDateUtils.sameDay(
+      _weekStart,
+      AppDateUtils.startOfWeek(now),
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.histThisWeek),
-        actions: [
-          IconButton(
-            onPressed: () => setState(() {
-              _weekStart = _weekStart.subtract(const Duration(days: 7));
-            }),
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-          TextButton(
-            onPressed: () => setState(() {
-              _weekStart = AppDateUtils.startOfWeek(now);
-            }),
-            child: Text(l10n.histToday),
-          ),
-          IconButton(
-            onPressed: () => setState(() {
-              _weekStart = _weekStart.add(const Duration(days: 7));
-            }),
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(l10n.qaWeeklyCalendar)),
       body: FutureBuilder<List<DoseEntry>>(
         future: appState
             .historyFor(_weekStart, _weekStart.add(const Duration(days: 7)))
@@ -71,104 +56,103 @@ class _WeeklyCalendarScreenState extends State<WeeklyCalendarScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          final allEntries = snapshot.data ?? [];
+          final rows = _buildRows(snapshot.data ?? const []);
 
-          // Group entries by day
-          final dayMap = <DateTime, List<DoseEntry>>{};
-          for (final day in days) {
-            final dayKey = AppDateUtils.startOfDay(day);
-            dayMap[dayKey] = allEntries
-                .where(
-                  (e) => AppDateUtils.startOfDay(e.dose.scheduledAt) == dayKey,
-                )
-                .toList()
-              ..sort(
-                (a, b) => a.dose.scheduledAt.compareTo(b.dose.scheduledAt),
-              );
-          }
-
-          return Column(
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
-              // Day headers
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              // Week navigator
+              AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 child: Row(
                   children: [
-                    for (final day in days) ...[
-                      Expanded(
-                        child: _DayHeader(
-                          day: day,
-                          isToday: AppDateUtils.sameDay(day, now),
-                          locale: locale,
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).previousPageTooltip,
+                      onPressed: () => setState(() {
+                        _weekStart = _weekStart.subtract(
+                          const Duration(days: 7),
+                        );
+                      }),
+                      icon: const Icon(Icons.chevron_left_rounded),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${DateFormat('d MMM', locale).format(_weekStart)}'
+                        ' – ${DateFormat('d MMM', locale).format(weekEnd)}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      if (day != days.last) const SizedBox(width: 2),
-                    ],
+                    ),
+                    if (!isThisWeek)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _weekStart = AppDateUtils.startOfWeek(now);
+                        }),
+                        child: Text(l10n.histToday),
+                      ),
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).nextPageTooltip,
+                      onPressed: () => setState(() {
+                        _weekStart = _weekStart.add(const Duration(days: 7));
+                      }),
+                      icon: const Icon(Icons.chevron_right_rounded),
+                    ),
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              const SizedBox(height: 14),
 
-              // Day columns with medicine tiles
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              AppCard(
+                padding: const EdgeInsets.fromLTRB(14, 14, 10, 8),
+                child: Column(
                   children: [
-                    for (final day in days) ...[
-                      Expanded(
-                        child: _DayColumn(
-                          day: day,
-                          entries: dayMap[AppDateUtils.startOfDay(day)] ?? [],
-                          isToday: AppDateUtils.sameDay(day, now),
+                    _HeaderRow(days: days, now: now, locale: locale),
+                    const SizedBox(height: 6),
+                    if (rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Text(
+                          l10n.homeEmptySchedule,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < rows.length; i++) ...[
+                        Divider(color: theme.colorScheme.outlineVariant),
+                        _MedicineRow(
+                          row: rows[i],
+                          days: days,
                           grace: grace,
                           now: now,
+                          locale: locale,
                           l10n: l10n,
                         ),
-                      ),
-                      if (day != days.last)
-                        Container(
-                          width: 1,
-                          color: theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.3),
-                        ),
-                    ],
+                      ],
                   ],
                 ),
               ),
-
-              // Legend
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  border: Border(
-                    top: BorderSide(
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.3),
-                    ),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _LegendDot(color: theme.successColor, label: l10n.statusTaken),
-                    const SizedBox(width: 16),
-                    _LegendDot(color: theme.missedColor, label: l10n.statusMissed),
-                    const SizedBox(width: 16),
-                    _LegendDot(
-                      color: theme.colorScheme.outline,
-                      label: l10n.statusSkipped,
-                    ),
-                    const SizedBox(width: 16),
-                    _LegendDot(
-                      color: theme.pendingColor,
-                      label: l10n.statusPending,
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 16,
+                runSpacing: 8,
+                children: [
+                  for (final s in [
+                    DoseStatus.taken,
+                    DoseStatus.missed,
+                    DoseStatus.skipped,
+                    DoseStatus.pending,
+                  ])
+                    _Legend(status: s, label: _statusLabel(l10n, s)),
+                ],
               ),
             ],
           );
@@ -176,68 +160,182 @@ class _WeeklyCalendarScreenState extends State<WeeklyCalendarScreen> {
       ),
     );
   }
+
+  /// Groups the week's doses by medicine + time of day.
+  List<_Row> _buildRows(List<DoseEntry> entries) {
+    final map = <String, _Row>{};
+    for (final e in entries) {
+      final t = e.dose.scheduledAt;
+      final key = '${e.medicine.id}_${t.hour}_${t.minute}';
+      map
+          .putIfAbsent(key, () => _Row(e, t.hour * 60 + t.minute))
+          .entries
+          .add(e);
+    }
+    return map.values.toList()..sort((a, b) {
+      final c = a.minuteOfDay.compareTo(b.minuteOfDay);
+      return c != 0
+          ? c
+          : a.sample.medicine.name.compareTo(b.sample.medicine.name);
+    });
+  }
 }
 
-class _DayHeader extends StatelessWidget {
-  const _DayHeader({
-    required this.day,
-    required this.isToday,
+class _Row {
+  _Row(this.sample, this.minuteOfDay);
+  final DoseEntry sample;
+  final int minuteOfDay;
+  final List<DoseEntry> entries = [];
+}
+
+String _statusLabel(AppLocalizations l10n, DoseStatus s) => switch (s) {
+  DoseStatus.taken => l10n.statusTaken,
+  DoseStatus.missed => l10n.statusMissed,
+  DoseStatus.skipped => l10n.statusSkipped,
+  DoseStatus.pending => l10n.statusPending,
+};
+
+const double _nameWidth = 112;
+
+class _HeaderRow extends StatelessWidget {
+  const _HeaderRow({
+    required this.days,
+    required this.now,
     required this.locale,
   });
 
-  final DateTime day;
-  final bool isToday;
+  final List<DateTime> days;
+  final DateTime now;
   final String locale;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
+    final scheme = theme.colorScheme;
+    return Row(
       children: [
-        Text(
-          AppDateUtils.weekdayShort(day.weekday, locale),
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: isToday ? theme.colorScheme.primary : Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Text(
-              '${day.day}',
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: isToday
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
+        const SizedBox(width: _nameWidth),
+        for (final day in days)
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final today = AppDateUtils.sameDay(day, now);
+                return Column(
+                  children: [
+                    Text(
+                      AppDateUtils.weekdayShort(
+                        day.weekday,
+                        locale,
+                      ).characters.first,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: today ? scheme.primary : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${day.day}',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: today ? scheme.onPrimary : scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-        ),
       ],
     );
   }
 }
 
-class _DayColumn extends StatelessWidget {
-  const _DayColumn({
-    required this.day,
-    required this.entries,
-    required this.isToday,
+class _MedicineRow extends StatelessWidget {
+  const _MedicineRow({
+    required this.row,
+    required this.days,
+    required this.grace,
+    required this.now,
+    required this.locale,
+    required this.l10n,
+  });
+
+  final _Row row;
+  final List<DateTime> days;
+  final Duration grace;
+  final DateTime now;
+  final String locale;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final med = row.sample.medicine;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: _nameWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  med.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                Text(
+                  AppDateUtils.timeLabel(row.sample.dose.scheduledAt, locale),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final day in days)
+            Expanded(
+              child: Center(
+                child: _Cell(
+                  entry: row.entries
+                      .where(
+                        (e) => AppDateUtils.sameDay(e.dose.scheduledAt, day),
+                      )
+                      .firstOrNull,
+                  grace: grace,
+                  now: now,
+                  l10n: l10n,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell({
+    required this.entry,
     required this.grace,
     required this.now,
     required this.l10n,
   });
 
-  final DateTime day;
-  final List<DoseEntry> entries;
-  final bool isToday;
+  final DoseEntry? entry;
   final Duration grace;
   final DateTime now;
   final AppLocalizations l10n;
@@ -245,133 +343,65 @@ class _DayColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    if (entries.isEmpty) {
+    if (entry == null) {
       return Container(
-        height: 200,
-        alignment: Alignment.topCenter,
-        padding: const EdgeInsets.only(top: 12),
-        child: Icon(
-          Icons.check_circle_outline_rounded,
-          size: 20,
-          color: theme.colorScheme.outline.withValues(alpha: 0.4),
+        width: 6,
+        height: 6,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.outlineVariant,
+          shape: BoxShape.circle,
         ),
       );
     }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: Column(
-        children: [
-          for (final entry in entries) ...[
-            _MedicineChip(
-              entry: entry,
-              status: entry.effectiveStatus(grace, now),
-              l10n: l10n,
-            ),
-            const SizedBox(height: 4),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MedicineChip extends StatelessWidget {
-  const _MedicineChip({
-    required this.entry,
-    required this.status,
-    required this.l10n,
-  });
-
-  final DoseEntry entry;
-  final DoseStatus status;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final (Color bgColor, Color textColor, IconData icon) = switch (status) {
-      DoseStatus.taken => (
-        theme.successColor.withValues(alpha: 0.15),
-        theme.successColor,
-        Icons.check_rounded,
-      ),
-      DoseStatus.missed => (
-        theme.missedColor.withValues(alpha: 0.15),
-        theme.missedColor,
-        Icons.close_rounded,
-      ),
-      DoseStatus.skipped => (
-        theme.colorScheme.surfaceContainerHighest,
-        theme.colorScheme.onSurfaceVariant,
-        Icons.remove_rounded,
-      ),
-      DoseStatus.pending => (
-        theme.pendingColor.withValues(alpha: 0.15),
-        theme.pendingColor,
-        Icons.schedule_rounded,
-      ),
+    final status = entry!.effectiveStatus(grace, now);
+    final (_, color, bg) = statusPalette(theme, status);
+    final icon = switch (status) {
+      DoseStatus.taken => Icons.check_rounded,
+      DoseStatus.missed => Icons.close_rounded,
+      DoseStatus.skipped => Icons.remove_rounded,
+      DoseStatus.pending => Icons.schedule_rounded,
     };
-
-    // Show first 6 chars of medicine name for compact display
-    final shortName = entry.medicine.name.length > 8
-        ? '${entry.medicine.name.substring(0, 7)}…'
-        : entry.medicine.name;
-
     return Tooltip(
-      message:
-          '${entry.medicine.name}\n${entry.medicine.doseLabel}\n${status.name}',
+      message: '${entry!.medicine.name} · ${_statusLabel(l10n, status)}',
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: textColor),
-            const SizedBox(height: 2),
-            Text(
-              shortName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                color: textColor,
-              ),
-            ),
-          ],
-        ),
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+        child: Icon(icon, size: 20, color: color),
       ),
     );
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-  final Color color;
+class _Legend extends StatelessWidget {
+  const _Legend({required this.status, required this.label});
+  final DoseStatus status;
   final String label;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final (_, color, bg) = statusPalette(theme, status);
+    final icon = switch (status) {
+      DoseStatus.taken => Icons.check_rounded,
+      DoseStatus.missed => Icons.close_rounded,
+      DoseStatus.skipped => Icons.remove_rounded,
+      DoseStatus.pending => Icons.schedule_rounded,
+    };
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+          child: Icon(icon, size: 16, color: color),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 6),
         Text(
           label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],

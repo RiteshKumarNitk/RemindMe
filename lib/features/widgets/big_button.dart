@@ -63,9 +63,9 @@ class BigTextButton extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         minimumSize: const Size.fromHeight(56),
-        textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       ),
       onPressed: onPressed,
       child: Text(label),

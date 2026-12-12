@@ -134,267 +134,297 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen>
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
+                theme.doseDueGradient[1],
                 theme.doseDueGradient[0],
-                theme.doseDueGradient[0].withValues(alpha: 0.9),
-                const Color(0xFF1A0505),
+                const Color(0xFF8A170E),
               ],
-              stops: const [0.0, 0.4, 1.0],
+              stops: const [0.0, 0.55, 1.0],
             ),
           ),
           child: SafeArea(
-            child: Column(
-              children: [
-                // Close button at top
-                Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8, right: 8),
-                    child: IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: Colors.white.withValues(alpha: 0.7),
-                        size: 32,
-                      ),
-                      tooltip: 'Dismiss',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Alarm icon with a pulsing glow ring (no zoom).
-                AnimatedBuilder(
-                  animation: _pulseController,
-                  builder: (context, child) {
-                    final t = _pulseController.value;
-                    return Container(
-                      width: 100,
-                      height: 100,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12 + 0.12 * t),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25 + 0.55 * t),
-                          width: 3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.white.withValues(alpha: 0.28 * t),
-                            blurRadius: 28 * t,
-                            spreadRadius: 8 * t,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        // Close button at top
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8, right: 8),
+                            child: IconButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: Icon(
+                                Icons.close_rounded,
+                                color: Colors.white.withValues(alpha: 0.7),
+                                size: 32,
+                              ),
+                              tooltip: 'Dismiss',
+                            ),
                           ),
-                        ],
-                      ),
-                      child: child,
-                    );
-                  },
-                  child: const Icon(
-                    Icons.notifications_active_rounded,
-                    size: 50,
-                    color: Colors.white,
-                  ),
-                ),
+                        ),
+                        const SizedBox(height: 8),
+                        // Alarm icon with a pulsing glow ring (no zoom).
+                        AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, child) {
+                            final t = _pulseController.value;
+                            return Container(
+                              width: 100,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(
+                                  alpha: 0.12 + 0.12 * t,
+                                ),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(
+                                    alpha: 0.25 + 0.55 * t,
+                                  ),
+                                  width: 3,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.white.withValues(
+                                      alpha: 0.28 * t,
+                                    ),
+                                    blurRadius: 28 * t,
+                                    spreadRadius: 8 * t,
+                                  ),
+                                ],
+                              ),
+                              child: child,
+                            );
+                          },
+                          child: const Icon(
+                            Icons.notifications_active_rounded,
+                            size: 50,
+                            color: Colors.white,
+                          ),
+                        ),
 
-                const SizedBox(height: 20),
+                        const SizedBox(height: 20),
 
-                // "Time to take your medicine!" title
-                Text(
-                  l10n.alarmTitle,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                        // "Time to take your medicine!" title
+                        Text(
+                          l10n.alarmTitle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
 
-                const SizedBox(height: 12),
+                        const SizedBox(height: 12),
 
-                // Medicine name (big)
-                Text(
-                  med.name,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                        // Medicine name (big)
+                        Text(
+                          med.name,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
 
-                const SizedBox(height: 8),
+                        const SizedBox(height: 8),
 
-                // Dose label
-                if (med.doseLabel.isNotEmpty)
-                  Text(
-                    med.doseLabel,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontWeight: FontWeight.w600,
+                        // Dose label
+                        if (med.doseLabel.isNotEmpty)
+                          Text(
+                            med.doseLabel,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+
+                        const SizedBox(height: 12),
+
+                        const SizedBox(height: 8),
+                        // ── Details: one high-contrast card ───────────────────
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: _AlarmInfoCard(
+                            rows: [
+                              (
+                                Icons.schedule_rounded,
+                                AppDateUtils.timeLabel(
+                                  entry.dose.scheduledAt,
+                                  locale,
+                                ),
+                                _elapsed(l10n),
+                                false,
+                              ),
+                              if (med.foodInstruction != FoodInstruction.none)
+                                (
+                                  Icons.restaurant_rounded,
+                                  _foodLabel(l10n, med.foodInstruction),
+                                  '',
+                                  false,
+                                ),
+                              (
+                                Icons.repeat_rounded,
+                                _frequencyLabel(l10n, med.frequency),
+                                '',
+                                false,
+                              ),
+                              if (med.notes.isNotEmpty)
+                                (
+                                  Icons.sticky_note_2_outlined,
+                                  med.notes,
+                                  '',
+                                  false,
+                                ),
+                              if (med.hasStockTracking && med.needsRefill)
+                                (
+                                  Icons.warning_amber_rounded,
+                                  l10n.medStockLeft(med.stockCount!),
+                                  '',
+                                  true,
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        const Spacer(flex: 3),
+
+                        // Big "Take Now" button
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 72,
+                            child: FilledButton(
+                              onPressed: () async {
+                                await appState.markTaken(entry);
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: theme.doseDueGradient[0],
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                textStyle: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.check_rounded, size: 28),
+                                  const SizedBox(width: 12),
+                                  Text(l10n.homeMarkAsTaken),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Snooze button
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: FilledButton.tonalIcon(
+                              onPressed: () async {
+                                await appState.markSnoozed(entry);
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                              icon: const Icon(Icons.snooze_rounded),
+                              label: Text(
+                                l10n.notifActionSnooze(settings.snoozeMinutes),
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.18,
+                                ),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                textStyle: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Skip button
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: OutlinedButton(
+                              onPressed: () async {
+                                await appState.markSkipped(entry);
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.4),
+                                  width: 2,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                textStyle: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              child: Text(l10n.alarmLater),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // Voice repeat button
+                        TextButton.icon(
+                          onPressed: () {
+                            final voice = appState.voice;
+                            final text = l10n.voiceTimeToTake(
+                              med.name,
+                              med.doseLabel,
+                            );
+                            voice.speak(text, settings.settings.locale);
+                          },
+                          icon: const Icon(
+                            Icons.volume_up_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                          label: Text(
+                            l10n.speakReminder,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+
+                        const Spacer(flex: 1),
+                      ],
                     ),
                   ),
-
-                const SizedBox(height: 12),
-
-                // ── Detail chips ──────────────────────────────────────
-                // Scheduled time + elapsed
-                _AlarmChip(
-                  icon: Icons.schedule_rounded,
-                  label: AppDateUtils.timeLabel(entry.dose.scheduledAt, locale),
-                  trailing: _elapsed(l10n).isNotEmpty ? _elapsed(l10n) : null,
                 ),
-
-                // Food instruction
-                if (med.foodInstruction != FoodInstruction.none)
-                  _AlarmChip(
-                    icon: Icons.restaurant_rounded,
-                    label: _foodLabel(l10n, med.foodInstruction),
-                  ),
-
-                // Frequency
-                _AlarmChip(
-                  icon: Icons.repeat_rounded,
-                  label: _frequencyLabel(l10n, med.frequency),
-                ),
-
-                // Notes
-                if (med.notes.isNotEmpty)
-                  _AlarmChip(
-                    icon: Icons.notes_rounded,
-                    label: med.notes,
-                    maxLines: 2,
-                  ),
-
-                // Stock warning
-                if (med.hasStockTracking && med.needsRefill)
-                  _AlarmChip(
-                    icon: Icons.warning_amber_rounded,
-                    label: l10n.medStockLeft(med.stockCount!),
-                    highlight: true,
-                  ),
-
-                const Spacer(flex: 3),
-
-                // Big "Take Now" button
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 72,
-                    child: FilledButton(
-                      onPressed: () async {
-                        await appState.markTaken(entry);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: theme.doseDueGradient[0],
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        textStyle: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.check_rounded, size: 28),
-                          const SizedBox(width: 12),
-                          Text(l10n.homeMarkAsTaken),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // Snooze button
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: FilledButton.tonalIcon(
-                      onPressed: () async {
-                        await appState.markSnoozed(entry);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                      icon: const Icon(Icons.snooze_rounded),
-                      label: Text(
-                        l10n.notifActionSnooze(settings.snoozeMinutes),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white.withValues(alpha: 0.18),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        textStyle: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // Skip button
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: OutlinedButton(
-                      onPressed: () async {
-                        await appState.markSkipped(entry);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.4),
-                          width: 2,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        textStyle: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      child: Text(l10n.alarmLater),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Voice repeat button
-                TextButton.icon(
-                  onPressed: () {
-                    final voice = appState.voice;
-                    final text = l10n.voiceTimeToTake(
-                      med.name,
-                      med.doseLabel,
-                    );
-                    voice.speak(text, settings.settings.locale);
-                  },
-                  icon: const Icon(
-                    Icons.volume_up_rounded,
-                    color: Colors.white,
-                    size: 24,
-                  ),
-                  label: Text(
-                    l10n.speakReminder,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-
-                const Spacer(flex: 1),
-              ],
+              ),
             ),
           ),
         ),
@@ -403,76 +433,72 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen>
   }
 }
 
-/// Small info chip displayed on the alarm screen, with a glass-like style.
-class _AlarmChip extends StatelessWidget {
-  const _AlarmChip({
-    required this.icon,
-    required this.label,
-    this.trailing,
-    this.maxLines = 1,
-    this.highlight = false,
-  });
+/// White card listing the dose details on the alarm screen.
+class _AlarmInfoCard extends StatelessWidget {
+  const _AlarmInfoCard({required this.rows});
 
-  final IconData icon;
-  final String label;
-  final String? trailing;
-  final int maxLines;
-  final bool highlight;
+  /// (icon, label, trailing, warning)
+  final List<(IconData, String, String, bool)> rows;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 4),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: highlight
-              ? const Color(0xFFFFC857).withValues(alpha: 0.25)
-              : Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          border: highlight
-              ? Border.all(
-                  color: const Color(0xFFFFC857).withValues(alpha: 0.5),
-                  width: 1.5,
-                )
-              : null,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              color: highlight
-                  ? const Color(0xFFFFC857)
-                  : Colors.white.withValues(alpha: 0.8),
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: maxLines,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+    final theme = Theme.of(context);
+    const ink = Color(0xFF102A35);
+    final children = <Widget>[];
+    for (var i = 0; i < rows.length; i++) {
+      final (icon, label, trailing, warn) = rows[i];
+      final color = warn ? theme.doseDueGradient[0] : ink;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          child: Row(
+            children: [
+              Icon(icon, size: 24, color: color.withValues(alpha: 0.8)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                trailing!,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 14,
+              if (trailing.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  trailing,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: ink.withValues(alpha: 0.6),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
+      );
+      if (i != rows.length - 1) {
+        children.add(
+          Divider(height: 1, indent: 56, color: ink.withValues(alpha: 0.1)),
+        );
+      }
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }

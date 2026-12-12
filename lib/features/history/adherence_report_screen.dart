@@ -33,14 +33,14 @@ class _AdherenceReportScreenState extends State<AdherenceReportScreen> {
     final grace = appState.settings.graceDuration;
 
     // Compute the week range
-    final weekStart = AppDateUtils.startOfWeek(now).add(
-      Duration(days: 7 * _weekOffset),
-    );
+    final weekStart = AppDateUtils.startOfWeek(
+      now,
+    ).add(Duration(days: 7 * _weekOffset));
     final weekEnd = weekStart.add(const Duration(days: 7));
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.histTitle),
+        title: Text(l10n.qaAdherenceReport),
         actions: [
           IconButton(
             onPressed: () => _shareReport(appState, weekStart, weekEnd, l10n),
@@ -93,8 +93,7 @@ class _AdherenceReportScreenState extends State<AdherenceReportScreen> {
               const SizedBox(height: 20),
 
               // Streak card
-              if (streak > 0)
-                _StreakCard(streak: streak, l10n: l10n),
+              if (streak > 0) _StreakCard(streak: streak, l10n: l10n),
 
               const SizedBox(height: 20),
 
@@ -135,8 +134,7 @@ class _AdherenceReportScreenState extends State<AdherenceReportScreen> {
 
               // Export button
               _ExportButton(
-                onTap: () =>
-                    _shareReport(appState, weekStart, weekEnd, l10n),
+                onTap: () => _shareReport(appState, weekStart, weekEnd, l10n),
                 l10n: l10n,
               ),
             ],
@@ -251,7 +249,10 @@ class _AdherenceReportScreenState extends State<AdherenceReportScreen> {
     for (final e in entries) {
       final date = AppDateUtils.dateLabel(e.dose.scheduledAt, locale);
       final time = AppDateUtils.timeLabel(e.dose.scheduledAt, locale);
-      final status = e.effectiveStatus(appState.settings.graceDuration, DateTime.now());
+      final status = e.effectiveStatus(
+        appState.settings.graceDuration,
+        DateTime.now(),
+      );
       buffer.writeln(
         '$date $time | ${e.medicine.name} | ${e.medicine.doseLabel} | ${status.name}',
       );
@@ -268,9 +269,9 @@ class _AdherenceReportScreenState extends State<AdherenceReportScreen> {
             child: SingleChildScrollView(
               child: SelectableText(
                 buffer.toString(),
-                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                ),
+                style: Theme.of(
+                  ctx,
+                ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
               ),
             ),
           ),
@@ -380,8 +381,8 @@ class _AdherenceRing extends StatelessWidget {
     final color = pct >= 80
         ? theme.successColor
         : pct >= 50
-            ? theme.pendingColor
-            : theme.missedColor;
+        ? theme.pendingColor
+        : theme.missedColor;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -403,8 +404,7 @@ class _AdherenceRing extends StatelessWidget {
                     value: (pct / 100).clamp(0.0, 1.0),
                     strokeWidth: 10,
                     strokeCap: StrokeCap.round,
-                    backgroundColor:
-                        theme.colorScheme.surfaceContainerHighest,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation(color),
                   ),
                 ),
@@ -508,9 +508,7 @@ class _StreakCard extends StatelessWidget {
           ],
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: theme.successColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: theme.successColor.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -655,9 +653,7 @@ class _BarColumn extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: Container(
           width: 24,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-          ),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
           clipBehavior: Clip.antiAlias,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -673,15 +669,9 @@ class _BarColumn extends StatelessWidget {
                   color: theme.colorScheme.outline.withValues(alpha: 0.5),
                 ),
               if (missed > 0)
-                Container(
-                  height: missedHeight,
-                  color: theme.missedColor,
-                ),
+                Container(height: missedHeight, color: theme.missedColor),
               if (taken > 0)
-                Container(
-                  height: takenHeight,
-                  color: theme.successColor,
-                ),
+                Container(height: takenHeight, color: theme.successColor),
             ],
           ),
         ),
@@ -710,8 +700,8 @@ class _MedicineAdherenceTile extends StatelessWidget {
     final color = pct >= 80
         ? theme.successColor
         : pct >= 50
-            ? theme.pendingColor
-            : theme.missedColor;
+        ? theme.pendingColor
+        : theme.missedColor;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -735,8 +725,7 @@ class _MedicineAdherenceTile extends StatelessWidget {
                     value: (pct / 100).clamp(0.0, 1.0),
                     strokeWidth: 5,
                     strokeCap: StrokeCap.round,
-                    backgroundColor:
-                        theme.colorScheme.surfaceContainerHighest,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation(color),
                   ),
                 ),
